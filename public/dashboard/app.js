@@ -554,7 +554,9 @@ function bindControls() {
       if (!info.ok) {
         box.textContent = info.message || 'TV info unavailable.';
       } else {
-        box.textContent = `Model: ${info.model} | Android ${info.androidVersion} | Vol: ${info.volume ?? '--'}% | Bright: ${info.brightness ?? '--'}% | ${info.uptime}`;
+        const memPart = info.memory ? ` | RAM: ${info.memory.percent}% (${info.memory.usedMb}/${info.memory.totalMb}MB)` : '';
+        const loadPart = info.loadAvg ? ` | Load: ${info.loadAvg}` : '';
+        box.textContent = `Model: ${info.model} | Android ${info.androidVersion}${memPart}${loadPart} | Vol: ${info.volume ?? '--'}% | Bright: ${info.brightness ?? '--'}% | ${info.uptime}`;
         if (typeof info.brightness === 'number') {
           document.getElementById('tv-bright-slider').value = String(info.brightness);
           document.getElementById('tv-bright-label').textContent = `${info.brightness}%`;
@@ -573,6 +575,130 @@ function bindControls() {
       showToast(r.message || 'Reboot sent.');
     } catch (err) {
       showToast(err.message);
+    }
+  });
+
+  // Simple / Nerd progressive-disclosure mode switch
+  const SIMPLE_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'cmd', 'clock', 'weather']);
+  const NERD_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'cmd', 'now', 'power', 'nerd', 'tv', 'sys', 'net', 'deck_type']);
+  function applyViewMode(mode) {
+    const isNerd = mode === 'nerd';
+    const openSet = isNerd ? NERD_OPEN : SIMPLE_OPEN;
+    document.getElementById('btn-mode-simple').classList.toggle('active', !isNerd);
+    document.getElementById('btn-mode-nerd').classList.toggle('active', isNerd);
+    document.querySelectorAll('details[data-fold-id]').forEach((el) => {
+      const id = el.getAttribute('data-fold-id');
+      el.open = openSet.has(id);
+    });
+    try {
+      localStorage.setItem('macy_view_mode', mode);
+    } catch {
+      // ignore
+    }
+  }
+  document.getElementById('btn-mode-simple').addEventListener('click', () => applyViewMode('simple'));
+  document.getElementById('btn-mode-nerd').addEventListener('click', () => applyViewMode('nerd'));
+  try {
+    const savedMode = localStorage.getItem('macy_view_mode');
+    if (savedMode === 'nerd') {
+      document.getElementById('btn-mode-simple').classList.remove('active');
+      document.getElementById('btn-mode-nerd').classList.add('active');
+    }
+  } catch {
+    // ignore
+  }
+
+  // Nerd Console: Live ADB Shell
+  async function runShell(command) {
+    const out = document.getElementById('adb-shell-out');
+    const cmd = String(command || '').trim();
+    if (!cmd) return;
+    out.textContent = `$ ${cmd}\nRunning...`;
+    try {
+      const r = await api('/api/tv/adb/shell', { method: 'POST', body: { command: cmd } });
+      const body = [r.stdout, r.stderr].filter(Boolean).join('\n').trim() || r.message || '(empty output)';
+      out.textContent = `$ ${cmd} [${r.durationMs ?? 0}ms]\n${body}`;
+    } catch (err) {
+      out.textContent = `$ ${cmd}\nError: ${err.message}`;
+    }
+  }
+  document.getElementById('adb-shell-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runShell(document.getElementById('adb-shell-input').value);
+  });
+  document.querySelectorAll('[data-shell-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cmd = btn.getAttribute('data-shell-preset');
+      document.getElementById('adb-shell-input').value = cmd;
+      runShell(cmd);
+    });
+  });
+
+  // Nerd Console: Installed TV Packages
+  let loadedPackages = [];
+  function renderPackages() {
+    const filter = document.getElementById('pkg-filter').value.trim().toLowerCase();
+    const list = document.getElementById('pkg-list');
+    const items = filter ? loadedPackages.filter((p) => p.toLowerCase().includes(filter)) : loadedPackages;
+    if (items.length === 0) {
+      list.innerHTML = '<div class="dim mono" style="font-size:0.78rem;">No matching packages.</div>';
+      return;
+    }
+    list.innerHTML = items
+      .slice(0, 120)
+      .map(
+        (pkg) => `
+        <div class="pkg-row">
+          <span class="pkg-name" title="${escapeHtml(pkg)}">${escapeHtml(pkg)}</span>
+          <span class="btn-row" style="gap:4px;">
+            <button type="button" class="btn btn-sm" data-pkg-launch="${escapeHtml(pkg)}">Run</button>
+            <button type="button" class="btn btn-sm btn-warn" data-pkg-kill="${escapeHtml(pkg)}">Kill</button>
+          </span>
+        </div>`
+      )
+      .join('');
+    list.querySelectorAll('[data-pkg-launch]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pkg = btn.getAttribute('data-pkg-launch');
+        const r = await api('/api/tv/app', { method: 'POST', body: { app: pkg } }).catch((e) => ({ message: e.message }));
+        showToast(r.message || `Launched ${pkg}`);
+      });
+    });
+    list.querySelectorAll('[data-pkg-kill]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pkg = btn.getAttribute('data-pkg-kill');
+        const r = await api('/api/tv/kill-app', { method: 'POST', body: { pkg } }).catch((e) => ({ message: e.message }));
+        showToast(r.message || `Killed ${pkg}`);
+      });
+    });
+  }
+  async function loadPackages(all = false) {
+    const list = document.getElementById('pkg-list');
+    list.innerHTML = '<div class="dim mono" style="font-size:0.78rem;">Loading packages...</div>';
+    try {
+      const r = await api(`/api/tv/adb/packages${all ? '?all=1' : ''}`);
+      if (!r.ok) {
+        list.innerHTML = `<div class="dim mono" style="font-size:0.78rem;">${escapeHtml(r.message || 'Unavailable')}</div>`;
+        return;
+      }
+      loadedPackages = r.packages || [];
+      renderPackages();
+    } catch (err) {
+      list.innerHTML = `<div class="dim mono" style="font-size:0.78rem;">${escapeHtml(err.message)}</div>`;
+    }
+  }
+  document.getElementById('btn-load-pkgs').addEventListener('click', () => loadPackages(false));
+  document.getElementById('btn-load-pkgs-all').addEventListener('click', () => loadPackages(true));
+  document.getElementById('pkg-filter').addEventListener('input', renderPackages);
+
+  // Nerd Console: Raw JSON State Inspector
+  document.getElementById('btn-raw-state').addEventListener('click', async () => {
+    const out = document.getElementById('raw-state-out');
+    try {
+      const state = await api('/api/tv/state');
+      out.textContent = JSON.stringify(state, null, 2);
+    } catch (err) {
+      out.textContent = `Error: ${err.message}`;
     }
   });
 
