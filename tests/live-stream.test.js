@@ -80,12 +80,19 @@ test('buildH264ToMjpegArgs builds low-latency ffmpeg MJPEG pipe args', () => {
   const args = buildH264ToMjpegArgs({ fps: 15, quality: 6 });
   assert.ok(args.includes('-fflags'));
   assert.ok(args.includes('nobuffer'));
+  assert.ok(args.includes('-probesize'));
+  assert.ok(args.includes('32768'));
+  assert.ok(args.includes('-threads'));
+  assert.ok(args.includes('1'));
   assert.ok(args.includes('-f'));
   assert.ok(args.includes('h264'));
-  assert.ok(args.includes('fps=15'));
+  assert.ok(args.includes('-strict'));
+  assert.ok(args.includes('-1'));
   assert.ok(args.includes('-q:v'));
   assert.ok(args.includes('6'));
   assert.ok(args.includes('mjpeg'));
+  assert.ok(args.includes('-flush_packets'));
+  assert.ok(args.includes('1'));
   assert.equal(args[args.length - 1], 'pipe:1');
 });
 

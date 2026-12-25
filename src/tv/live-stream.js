@@ -144,7 +144,7 @@ export function buildScrcpyServerArgs({
   maxFps = 15,
   bitRate = 2500000,
   videoEncoder = DEFAULT_VIDEO_ENCODER,
-  codecOptions = 'i-frame-interval=1,repeat-previous-frame-after=100000',
+  codecOptions = 'i-frame-interval=1,repeat-previous-frame-after:long=100000',
 }) {
   const safeSize = Math.max(480, Math.min(1920, Math.round(Number(maxSize) || 960)));
   const safeFps = Math.max(1, Math.min(60, Math.round(Number(maxFps) || 15)));
@@ -181,8 +181,7 @@ export function buildScrcpyServerArgs({
 /**
  * Builds the `ffmpeg` arg array converting raw H.264 Annex-B on stdin to MJPEG frames on stdout.
  */
-export function buildH264ToMjpegArgs({ fps = 15, quality = 6 } = {}) {
-  const safeFps = Math.max(1, Math.min(60, Math.round(Number(fps) || 15)));
+export function buildH264ToMjpegArgs({ quality = 6 } = {}) {
   const safeQuality = Math.max(2, Math.min(20, Math.round(Number(quality) || 6)));
   return [
     '-hide_banner',
@@ -192,12 +191,18 @@ export function buildH264ToMjpegArgs({ fps = 15, quality = 6 } = {}) {
     'nobuffer',
     '-flags',
     'low_delay',
+    '-probesize',
+    '32768',
+    '-analyzeduration',
+    '0',
+    '-threads',
+    '1',
     '-f',
     'h264',
     '-i',
     'pipe:0',
-    '-vf',
-    `fps=${safeFps}`,
+    '-strict',
+    '-1',
     '-q:v',
     String(safeQuality),
     '-f',
@@ -533,14 +538,14 @@ export class TvLiveStream {
       ffProc.stdin.on('error', () => {});
     }
 
-    let gotAnyFrame = false;
+    let gotH264 = false;
     let adbErr = '';
     let ffErr = '';
 
     this._startupTimer = setTimeout(() => {
-      if (gen === this._generation && !gotAnyFrame) {
+      if (gen === this._generation && !gotH264) {
         this._startFallback(
-          adbErr.trim() || ffErr.trim() || 'scrcpy-server produced no frames within timeout'
+          adbErr.trim() || ffErr.trim() || 'scrcpy-server produced no H.264 data within timeout'
         );
       }
     }, SCRCPY_STARTUP_TIMEOUT_MS);
@@ -553,13 +558,6 @@ export class TvLiveStream {
       const { frames, remainder } = extractJpegFrames(combined);
       this._jpegRemainder = remainder;
       for (const frame of frames) {
-        if (!gotAnyFrame) {
-          gotAnyFrame = true;
-          if (this._startupTimer) {
-            clearTimeout(this._startupTimer);
-            this._startupTimer = null;
-          }
-        }
         this._recordFrame(frame);
       }
     });
@@ -573,7 +571,7 @@ export class TvLiveStream {
       }
     });
     ffProc.on('close', (code) => {
-      if (gen === this._generation && this.clients.size > 0 && !gotAnyFrame) {
+      if (gen === this._generation && this.clients.size > 0) {
         this._startFallback(`ffmpeg exited (${code}): ${ffErr.trim()}`);
       }
     });
@@ -592,14 +590,19 @@ export class TvLiveStream {
       }
     });
 
-    let gotH264 = false;
     const connectSocket = () => {
       if (gen !== this._generation || gotH264) return;
       const sock = net.connect(port, '127.0.0.1');
       this._socket = sock;
       sock.on('data', (data) => {
         if (gen !== this._generation) return;
-        gotH264 = true;
+        if (!gotH264) {
+          gotH264 = true;
+          if (this._startupTimer) {
+            clearTimeout(this._startupTimer);
+            this._startupTimer = null;
+          }
+        }
         if (ffProc.stdin && !ffProc.stdin.destroyed && ffProc.stdin.writable) {
           ffProc.stdin.write(data);
         }
