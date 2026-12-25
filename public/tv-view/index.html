@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#202225">
+  <title>MACY - TV View &amp; Test Lab</title>
+  <link rel="manifest" href="/remote/manifest.json">
+  <link rel="icon" href="/remote/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared/theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-icon="tv" data-icon-size="18"></span>
+      <span>MACY</span>
+      <span class="version-tag">TV VIEW</span>
+      <div class="mode-switch" role="group" aria-label="Session mode">
+        <button type="button" id="btn-session-test" class="mode-btn active" data-focusable>Test Session</button>
+        <button type="button" id="btn-session-live" class="mode-btn" data-focusable>Live Session</button>
+      </div>
+    </div>
+    <nav class="nav-tabs" aria-label="Main navigation">
+      <a class="nav-tab" href="/" data-focusable><span data-icon="home" data-icon-size="14"></span>Dashboard</a>
+      <a class="nav-tab active" href="/tv-view/" data-focusable><span data-icon="screen" data-icon-size="14"></span>TV View</a>
+      <a class="nav-tab" href="/library/" data-focusable><span data-icon="folder" data-icon-size="14"></span>Library</a>
+      <a class="nav-tab" href="/automations/" data-focusable><span data-icon="scene" data-icon-size="14"></span>Automations</a>
+      <a class="nav-tab" href="/remote/" data-focusable><span data-icon="remote" data-icon-size="14"></span>Remote</a>
+    </nav>
+    <div class="status-strip">
+      <span class="tag tag-mock" id="session-tag">TEST SANDBOX</span>
+      <span class="tag" id="tvv-adb-tag">ADB: --</span>
+      <span class="tag" id="tvv-cast-tag">CAST: --</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tv-stage-wrap">
+      <!-- 16:9 TCL Smart TV Pro Bezel -->
+      <div class="tv-bezel">
+        <div class="tv-screen" id="tv-screen">
+          <!-- Simulated Google TV OS (Test Session) -->
+          <div id="tv-sim-os" class="tv-sim-os">
+            <div class="tv-sim-top">
+              <span id="sim-source">HOME | GOOGLE TV</span>
+              <span id="sim-metrics">VOL 22% | BRI 80%</span>
+              <span id="sim-clock">--:--</span>
+            </div>
+            <div class="tv-sim-grid" id="sim-grid">
+              <button type="button" class="tv-sim-tile focused" data-sim-idx="0"><span data-icon="youtube" data-icon-size="28"></span><span>YouTube</span></button>
+              <button type="button" class="tv-sim-tile" data-sim-idx="1"><span data-icon="netflix" data-icon-size="28"></span><span>Netflix</span></button>
+              <button type="button" class="tv-sim-tile" data-sim-idx="2"><span data-icon="spotify" data-icon-size="28"></span><span>Spotify</span></button>
+              <button type="button" class="tv-sim-tile" data-sim-idx="3"><span data-icon="smarttube" data-icon-size="28"></span><span>SmartTube</span></button>
+              <button type="button" class="tv-sim-tile" data-sim-idx="4"><span data-icon="prime" data-icon-size="28"></span><span>Prime</span></button>
+              <button type="button" class="tv-sim-tile" data-sim-idx="5"><span data-icon="macy" data-icon-size="28"></span><span>MACY TV</span></button>
+            </div>
+          </div>
+
+          <!-- Simulated App / Search Screen -->
+          <div id="tv-sim-appview" class="tv-sim-appview hidden">
+            <div id="sim-app-icon"></div>
+            <div id="sim-app-title" style="font-size: clamp(1rem, 2.5vw, 1.8rem); font-weight: 700;">YouTube</div>
+            <div id="sim-app-detail" class="mono muted" style="font-size: clamp(0.7rem, 1.4vw, 0.95rem);">Ready</div>
+          </div>
+
+          <!-- Live Screenshot Image (Live Session) -->
+          <img id="tv-live-img" class="tv-live-img hidden" alt="Live Macy TV screen">
+          <div id="tv-tap-marker" class="tv-tap-marker hidden"></div>
+
+          <!-- Simulated Power Off / Ambient Soft Sleep Overlay -->
+          <div id="tv-sim-overlay" class="tv-sim-overlay hidden">
+            <div id="sim-overlay-title" style="font-size: clamp(1rem, 2.4vw, 1.7rem); font-weight: 700;">STANDBY</div>
+            <div id="sim-overlay-sub" style="font-size: 0.8rem;">Screen off</div>
+          </div>
+
+          <!-- Brightness Dimmer -->
+          <div id="tv-dimmer" class="tv-dimmer"></div>
+
+          <!-- Transient HUD -->
+          <div id="tv-hud" class="tv-hud hidden">Ready</div>
+        </div>
+        <div class="tv-chin">
+          <span>TCL SMART TV PRO &middot; 16:9</span>
+          <span id="tv-led" class="tv-led" title="TV Power LED"></span>
+          <span id="tv-mode-label">TEST SESSION</span>
+        </div>
+      </div>
+      <div class="tv-stand"><span class="tv-foot"></span><span class="tv-foot"></span></div>
+
+      <!-- Live Session Refresh Bar -->
+      <div id="live-toolbar" class="toolbar-row hidden" style="margin-top: 10px; background: var(--bg-panel); border: 1px solid var(--border-main); padding: 7px 10px;">
+        <span class="mono muted" style="font-size: 0.8rem;">Tap TV screen to send real click (adb input tap)</span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" data-live-rate="1000">1s</button>
+          <button type="button" class="btn btn-sm btn-primary" data-live-rate="2000">2s</button>
+          <button type="button" class="btn btn-sm" data-live-rate="3000">3s</button>
+          <button type="button" class="btn btn-sm" data-live-rate="0">Manual</button>
+          <button type="button" id="btn-live-snap" class="btn btn-sm btn-good"><span data-icon="camera" data-icon-size="13"></span>Snap</button>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="grid" style="margin-top: 10px;">
+        <details class="panel" open data-fold-id="ctrl">
+          <summary class="panel-header" data-focusable>
+            <span class="panel-title"><span data-icon="apps" data-icon-size="14"></span>TV Controls</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </summary>
+          <div class="panel-body">
+            <div class="quick-tv-strip">
+              <button type="button" id="v-vol-down" class="btn btn-sm"><span data-icon="minus" data-icon-size="13"></span>Vol</button>
+              <button type="button" id="v-mute" class="btn btn-sm"><span data-icon="mute" data-icon-size="13"></span>Mute</button>
+              <button type="button" id="v-vol-up" class="btn btn-sm"><span data-icon="plus" data-icon-size="13"></span>Vol</button>
+              <button type="button" id="v-on" class="btn btn-sm btn-good"><span data-icon="power" data-icon-size="13"></span>On</button>
+              <button type="button" id="v-off" class="btn btn-sm btn-danger"><span data-icon="power" data-icon-size="13"></span>Off</button>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+              <span class="stat-label" style="min-width: 72px;">Brightness</span>
+              <input type="range" id="v-bright" class="range-input" min="0" max="100" value="80">
+              <span class="mono" id="v-bright-label" style="min-width: 38px; text-align: right; font-size: 0.82rem;">80%</span>
+            </div>
+            <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+              <div class="deck-block">
+                <div class="dpad-grid" style="margin: 0 auto;">
+                  <button type="button" class="btn btn-sm btn-dpad-corner" data-v-key="back" title="Back"><span data-icon="back" data-icon-size="15"></span></button>
+                  <button type="button" class="btn btn-sm btn-dpad-arrow" data-v-key="up" title="Up"><span data-icon="arrowUp" data-icon-size="17"></span></button>
+                  <button type="button" class="btn btn-sm btn-dpad-corner" data-v-key="home" title="Home"><span data-icon="home" data-icon-size="15"></span></button>
+                  <button type="button" class="btn btn-sm btn-dpad-arrow" data-v-key="left" title="Left"><span data-icon="arrowLeft" data-icon-size="17"></span></button>
+                  <button type="button" class="btn btn-sm btn-primary" data-v-key="ok">OK</button>
+                  <button type="button" class="btn btn-sm btn-dpad-arrow" data-v-key="right" title="Right"><span data-icon="arrowRight" data-icon-size="17"></span></button>
+                  <button type="button" class="btn btn-sm btn-dpad-corner" data-v-key="menu">Menu</button>
+                  <button type="button" class="btn btn-sm btn-dpad-arrow" data-v-key="down" title="Down"><span data-icon="arrowDown" data-icon-size="17"></span></button>
+                  <button type="button" class="btn btn-sm btn-dpad-corner" data-v-key="settings">Set</button>
+                </div>
+              </div>
+              <div class="deck-block" style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="app-grid">
+                  <button type="button" class="app-tile app-yt" data-v-app="youtube"><span data-icon="youtube" data-icon-size="16"></span><span>YouTube</span></button>
+                  <button type="button" class="app-tile app-nf" data-v-app="netflix"><span data-icon="netflix" data-icon-size="16"></span><span>Netflix</span></button>
+                  <button type="button" class="app-tile app-sp" data-v-app="spotify"><span data-icon="spotify" data-icon-size="16"></span><span>Spotify</span></button>
+                  <button type="button" class="app-tile app-st" data-v-app="smarttube"><span data-icon="smarttube" data-icon-size="16"></span><span>SmartTube</span></button>
+                  <button type="button" class="app-tile app-pr" data-v-app="prime"><span data-icon="prime" data-icon-size="16"></span><span>Prime</span></button>
+                  <button type="button" class="app-tile app-mc" data-v-app="macy"><span data-icon="macy" data-icon-size="16"></span><span>MACY TV</span></button>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-sm" data-v-input="hdmi1"><span data-icon="hdmi" data-icon-size="13"></span>HDMI 1</button>
+                  <button type="button" class="btn btn-sm" data-v-input="hdmi2"><span data-icon="hdmi" data-icon-size="13"></span>HDMI 2</button>
+                  <button type="button" class="btn btn-sm" data-v-input="hdmi3"><span data-icon="hdmi" data-icon-size="13"></span>HDMI 3</button>
+                </div>
+                <form id="v-yt-form" class="btn-row">
+                  <input id="v-yt-input" class="input input-grow" type="text" placeholder="Search YouTube / Type on TV...">
+                  <button type="submit" class="btn btn-sm btn-danger">YT</button>
+                  <button type="button" id="v-type-btn" class="btn btn-sm">Type</button>
+                </form>
+                <div class="btn-row">
+                  <button type="button" id="v-kill" class="btn btn-sm btn-warn">Kill App</button>
+                  <button type="button" id="v-soft-sleep" class="btn btn-sm">Soft Sleep</button>
+                  <button type="button" id="v-quiet" class="btn btn-sm btn-good">Quiet Mode</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Feature Test Suite & Explainer -->
+        <details class="panel" open data-fold-id="tests">
+          <summary class="panel-header" data-focusable>
+            <span class="panel-title"><span data-icon="cpu" data-icon-size="14"></span>Feature Test Lab &amp; Explainer</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </summary>
+          <div class="panel-body" style="display: flex; flex-direction: column; gap: 8px;">
+            <div class="btn-row">
+              <button type="button" id="btn-run-all-tests" class="btn btn-sm btn-primary"><span data-icon="play" data-icon-size="13"></span>Run All Feature Tests</button>
+              <button type="button" class="btn btn-sm" data-test-feat="vol">Volume</button>
+              <button type="button" class="btn btn-sm" data-test-feat="bright">Brightness</button>
+              <button type="button" class="btn btn-sm" data-test-feat="dpad">D-Pad Nav</button>
+              <button type="button" class="btn btn-sm" data-test-feat="app">App Launch</button>
+              <button type="button" class="btn btn-sm" data-test-feat="yt">YouTube Search</button>
+              <button type="button" class="btn btn-sm" data-test-feat="type">Type Text</button>
+              <button type="button" class="btn btn-sm" data-test-feat="quiet">Quiet Macro</button>
+              <button type="button" class="btn btn-sm" data-test-feat="kill">Kill App</button>
+              <button type="button" id="btn-clear-log" class="btn btn-sm">Clear Log</button>
+            </div>
+            <pre id="test-log" class="test-log">[READY] Test Session active — click any button above or "Run All Feature Tests" to see each MACY feature work safely on the virtual TCL screen.</pre>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/tv-view/app.js"></script>
+</body>
+</html>

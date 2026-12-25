@@ -1,0 +1,479 @@
+import { hydrateIcons, icon } from '/shared/icons.js';
+import { api, showToast, subscribeEvents, withTokenUrl, initCollapsibles } from '/shared/api.js';
+import { ensureUnlocked } from '/shared/auth-gate.js';
+
+hydrateIcons();
+initCollapsibles('macy_tvv_');
+
+const SIM_APPS = [
+  { id: 'youtube', name: 'YouTube', icon: 'youtube', color: '#e55355' },
+  { id: 'netflix', name: 'Netflix', icon: 'netflix', color: '#e03131' },
+  { id: 'spotify', name: 'Spotify', icon: 'spotify', color: '#3fb950' },
+  { id: 'smarttube', name: 'SmartTube', icon: 'smarttube', color: '#e0ac3f' },
+  { id: 'prime', name: 'Prime', icon: 'prime', color: '#3eb5cf' },
+  { id: 'macy', name: 'MACY TV', icon: 'macy', color: '#569cd6' },
+];
+
+let sessionMode = 'test'; // 'test' | 'live'
+let liveRateMs = 2000;
+let liveTimer = null;
+let hudTimer = null;
+
+const sim = {
+  power: 'on', // 'on' | 'off' | 'ambient'
+  volume: 22,
+  muted: false,
+  brightness: 80,
+  focusIdx: 0,
+  activeApp: null,
+  input: 'GOOGLE TV',
+  detail: '',
+};
+
+function logLine(text) {
+  const el = document.getElementById('test-log');
+  const ts = new Date().toLocaleTimeString([], { hour12: false });
+  el.textContent = `[${ts}] ${text}\n` + el.textContent;
+}
+
+function showHud(text) {
+  const hud = document.getElementById('tv-hud');
+  hud.textContent = text;
+  hud.classList.remove('hidden');
+  clearTimeout(hudTimer);
+  hudTimer = setTimeout(() => hud.classList.add('hidden'), 1800);
+}
+
+function renderSim() {
+  if (sessionMode !== 'test') return;
+  const led = document.getElementById('tv-led');
+  const osEl = document.getElementById('tv-sim-os');
+  const appView = document.getElementById('tv-sim-appview');
+  const overlay = document.getElementById('tv-sim-overlay');
+  const dimmer = document.getElementById('tv-dimmer');
+
+  led.className = `tv-led ${sim.power === 'off' ? 'off' : sim.power === 'ambient' ? 'ambient' : ''}`;
+  dimmer.style.opacity = String(sim.power === 'off' ? 0 : ((100 - sim.brightness) / 100) * 0.72);
+
+  document.getElementById('sim-source').textContent = `${sim.activeApp ? sim.activeApp.name.toUpperCase() : 'HOME'} | ${sim.input}`;
+  document.getElementById('sim-metrics').textContent = `${sim.muted ? 'MUTE' : `VOL ${sim.volume}%`} | BRI ${sim.brightness}%`;
+
+  document.getElementById('v-bright').value = String(sim.brightness);
+  document.getElementById('v-bright-label').textContent = `${sim.brightness}%`;
+
+  document.querySelectorAll('[data-sim-idx]').forEach((tile) => {
+    tile.classList.toggle('focused', Number(tile.getAttribute('data-sim-idx')) === sim.focusIdx);
+  });
+
+  if (sim.power === 'off') {
+    overlay.classList.remove('hidden');
+    document.getElementById('sim-overlay-title').textContent = 'STANDBY (OFF)';
+    document.getElementById('sim-overlay-sub').textContent = 'KEYCODE_SLEEP — Press On to wake';
+    osEl.classList.add('hidden');
+    appView.classList.add('hidden');
+    return;
+  }
+
+  if (sim.power === 'ambient') {
+    overlay.classList.remove('hidden');
+    document.getElementById('sim-overlay-title').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    document.getElementById('sim-overlay-sub').textContent = 'AMBIENT SOFT SLEEP (Wi-Fi stays alive)';
+    osEl.classList.add('hidden');
+    appView.classList.add('hidden');
+    return;
+  }
+
+  overlay.classList.add('hidden');
+  if (sim.activeApp) {
+    osEl.classList.add('hidden');
+    appView.classList.remove('hidden');
+    document.getElementById('sim-app-icon').innerHTML = `<span style="color:${sim.activeApp.color}">${icon(sim.activeApp.icon, 56)}</span>`;
+    document.getElementById('sim-app-title').textContent = sim.activeApp.name;
+    document.getElementById('sim-app-detail').textContent = sim.detail || 'Running in foreground';
+  } else {
+    appView.classList.add('hidden');
+    osEl.classList.remove('hidden');
+  }
+}
+
+function updateClock() {
+  document.getElementById('sim-clock').textContent = new Date().toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+function stopLiveTimer() {
+  if (liveTimer) {
+    clearInterval(liveTimer);
+    liveTimer = null;
+  }
+}
+
+function grabLiveFrame() {
+  if (sessionMode !== 'live') return;
+  const img = document.getElementById('tv-live-img');
+  img.onerror = () => {
+    showHud('Live screenshot unavailable (check ADB)');
+  };
+  img.src = withTokenUrl(`/api/tv/screenshot?t=${Date.now()}`);
+}
+
+function startLiveTimer() {
+  stopLiveTimer();
+  if (sessionMode !== 'live') return;
+  grabLiveFrame();
+  if (liveRateMs > 0) {
+    liveTimer = setInterval(grabLiveFrame, liveRateMs);
+  }
+}
+
+function setSessionMode(mode) {
+  sessionMode = mode;
+  const isLive = mode === 'live';
+  document.getElementById('btn-session-test').classList.toggle('active', !isLive);
+  document.getElementById('btn-session-live').classList.toggle('active', isLive);
+  document.getElementById('session-tag').textContent = isLive ? 'LIVE MACY TV' : 'TEST SANDBOX';
+  document.getElementById('session-tag').className = `tag ${isLive ? 'tag-online' : 'tag-mock'}`;
+  document.getElementById('tv-mode-label').textContent = isLive ? 'LIVE SESSION' : 'TEST SESSION';
+  document.getElementById('live-toolbar').classList.toggle('hidden', !isLive);
+
+  document.getElementById('tv-live-img').classList.toggle('hidden', !isLive);
+  if (isLive) {
+    document.getElementById('tv-sim-os').classList.add('hidden');
+    document.getElementById('tv-sim-appview').classList.add('hidden');
+    document.getElementById('tv-sim-overlay').classList.add('hidden');
+    document.getElementById('tv-dimmer').style.opacity = '0';
+    logLine('SWITCH -> Live Session (pulling real screenshots from 192.168.1.244:5555). Tap screen to click.');
+    startLiveTimer();
+  } else {
+    stopLiveTimer();
+    renderSim();
+    logLine('SWITCH -> Test Session (safe virtual TCL Smart TV Pro sandbox).');
+  }
+}
+
+// Unified action handlers (Test Session simulates visually + explains; Live Session hits real TV API)
+async function doVol(dir) {
+  if (sessionMode === 'test') {
+    sim.muted = false;
+    sim.volume = dir === 'up' ? Math.min(100, sim.volume + 5) : Math.max(0, sim.volume - 5);
+    renderSim();
+    showHud(`Volume: ${sim.volume}%`);
+    logLine(`PASS [POST /api/tv/volume-step {direction:"${dir}"}] Volume -> ${sim.volume}% (ADB/Remote/Cast failover).`);
+    return;
+  }
+  const r = await api('/api/tv/volume-step', { method: 'POST', body: { direction: dir } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [volume-step ${dir}] ${r.message || ''}`);
+  showHud(r.message || `Vol ${dir}`);
+}
+
+async function doMute() {
+  if (sessionMode === 'test') {
+    sim.muted = !sim.muted;
+    renderSim();
+    showHud(sim.muted ? 'MUTED' : `UNMUTED (${sim.volume}%)`);
+    logLine(`PASS [POST /api/tv/mute] TV audio ${sim.muted ? 'muted' : 'unmuted'} (Cast v2 / ADB KEYCODE_VOLUME_MUTE).`);
+    return;
+  }
+  const r = await api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [mute] ${r.message || (r.muted ? 'Muted' : 'Unmuted')}`);
+}
+
+async function doPower(on) {
+  if (sessionMode === 'test') {
+    sim.power = on ? 'on' : 'off';
+    renderSim();
+    showHud(on ? 'POWER ON (WoL + WAKEUP)' : 'STANDBY (SLEEP)');
+    logLine(
+      on
+        ? 'PASS [POST /api/tv/wake] Sent 12 WoL packets (192.168.1.194 NIC) + ADB KEYCODE_WAKEUP.'
+        : 'PASS [POST /api/tv/power-off] Sent ADB KEYCODE_SLEEP (fallback: Remote v2 power toggle).'
+    );
+    return;
+  }
+  const r = await api(on ? '/api/tv/wake' : '/api/tv/power-off', { method: 'POST' }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [${on ? 'wake' : 'power-off'}] ${r.message || ''}`);
+  showHud(r.message || (on ? 'Wake sent' : 'Sleep sent'));
+}
+
+async function doBrightness(level) {
+  const val = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+  if (sessionMode === 'test') {
+    sim.brightness = val;
+    sim.power = 'on';
+    renderSim();
+    showHud(`Brightness: ${val}%`);
+    logLine(`PASS [POST /api/tv/brightness {level:${val}}] settings put system screen_brightness ${Math.round((val / 100) * 255)}.`);
+    return;
+  }
+  const r = await api('/api/tv/brightness', { method: 'POST', body: { level: val } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [brightness ${val}] ${r.message || ''}`);
+}
+
+async function doKey(key) {
+  if (sessionMode === 'test') {
+    if (sim.power !== 'on') sim.power = 'on';
+    if (key === 'right') sim.focusIdx = (sim.focusIdx + 1) % 6;
+    else if (key === 'left') sim.focusIdx = (sim.focusIdx + 5) % 6;
+    else if (key === 'down') sim.focusIdx = (sim.focusIdx + 3) % 6;
+    else if (key === 'up') sim.focusIdx = (sim.focusIdx + 3) % 6;
+    else if (key === 'ok') {
+      sim.activeApp = SIM_APPS[sim.focusIdx];
+      sim.detail = 'Launched via OK key';
+    } else if (key === 'home' || key === 'back') {
+      sim.activeApp = null;
+      sim.detail = '';
+    }
+    renderSim();
+    showHud(`KEY: ${key.toUpperCase()}`);
+    logLine(`PASS [POST /api/tv/key {key:"${key}"}] D-Pad / system key via ADB (fallback: Remote v2).`);
+    return;
+  }
+  const r = await api('/api/tv/key', { method: 'POST', body: { key } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [key ${key}] ${r.message || ''}`);
+  if (liveRateMs === 0) grabLiveFrame();
+}
+
+async function doApp(appId) {
+  const found = SIM_APPS.find((a) => a.id === appId) || SIM_APPS[0];
+  if (sessionMode === 'test') {
+    sim.power = 'on';
+    sim.activeApp = found;
+    sim.focusIdx = SIM_APPS.findIndex((a) => a.id === found.id);
+    sim.detail = `Foreground package launched`;
+    renderSim();
+    showHud(`OPEN: ${found.name}`);
+    logLine(`PASS [POST /api/tv/app {app:"${appId}"}] Launches app directly via ADB monkey / Remote v2 app link.`);
+    return;
+  }
+  const body = appId === 'macy' ? { url: window.location.origin + '/' } : { app: appId };
+  const r = await api('/api/tv/app', { method: 'POST', body }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [app ${appId}] ${r.message || ''}`);
+}
+
+async function doInput(input) {
+  if (sessionMode === 'test') {
+    sim.power = 'on';
+    sim.activeApp = null;
+    sim.input = input.toUpperCase();
+    renderSim();
+    showHud(`INPUT: ${input.toUpperCase()}`);
+    logLine(`PASS [POST /api/tv/input {input:"${input}"}] Sends KEYCODE_TV_INPUT_${input.toUpperCase().replace('HDMI', 'HDMI_')}.`);
+    return;
+  }
+  const r = await api('/api/tv/input', { method: 'POST', body: { input } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [input ${input}] ${r.message || ''}`);
+}
+
+async function doYtSearch(query) {
+  const q = String(query || '').trim();
+  if (!q) return;
+  if (sessionMode === 'test') {
+    sim.power = 'on';
+    sim.activeApp = SIM_APPS[0];
+    sim.detail = `Search results: "${q}"`;
+    renderSim();
+    showHud(`YT: ${q}`);
+    logLine(`PASS [POST /api/tv/youtube {query:"${q}"}] Deep-links YouTube search results straight on TV.`);
+    return;
+  }
+  const r = await api('/api/tv/youtube', { method: 'POST', body: { query: q } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [youtube "${q}"] ${r.message || ''}`);
+}
+
+async function doType(text) {
+  const t = String(text || '').trim();
+  if (!t) return;
+  if (sessionMode === 'test') {
+    sim.power = 'on';
+    if (!sim.activeApp) sim.activeApp = SIM_APPS[0];
+    sim.detail = `Typed text: "${t}"`;
+    renderSim();
+    showHud(`TYPED: ${t}`);
+    logLine(`PASS [POST /api/tv/type {text:"${t}"}] Sends sanitized adb shell input text.`);
+    return;
+  }
+  const r = await api('/api/tv/type', { method: 'POST', body: { text: t, submit: true } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [type] ${r.message || ''}`);
+}
+
+async function doKill() {
+  if (sessionMode === 'test') {
+    const killed = sim.activeApp ? sim.activeApp.name : 'nothing (home protected)';
+    sim.activeApp = null;
+    sim.detail = '';
+    renderSim();
+    showHud(`KILLED: ${killed}`);
+    logLine(`PASS [POST /api/tv/kill-app] Force-stops foreground app via am force-stop (protects launcher/systemui).`);
+    return;
+  }
+  const r = await api('/api/tv/kill-app', { method: 'POST', body: {} }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [kill-app] ${r.message || ''}`);
+}
+
+async function doSoftSleep() {
+  if (sessionMode === 'test') {
+    sim.muted = true;
+    sim.power = 'ambient';
+    renderSim();
+    showHud('AMBIENT SOFT SLEEP');
+    logLine('PASS [POST /api/tv/soft-sleep] Mutes TV + starts Ambient Screensaver (keeps Wi-Fi awake so On always works).');
+    return;
+  }
+  const r = await api('/api/tv/soft-sleep', { method: 'POST' }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [soft-sleep] ${r.message || ''}`);
+}
+
+async function doQuietMacro() {
+  if (sessionMode === 'test') {
+    sim.volume = 0;
+    sim.muted = true;
+    sim.brightness = 15;
+    sim.power = 'ambient';
+    renderSim();
+    showHud('QUIET MODE: vol=0 bri=15 ambient');
+    logLine('PASS [POST /api/tv/macro "vol:0; bright:15; softsleep"] Multi-step macro muted, dimmed to 15%, entered soft sleep.');
+    return;
+  }
+  const r = await api('/api/tv/macro', { method: 'POST', body: { script: 'vol:0; bright:15; softsleep' } }).catch((e) => ({ ok: false, message: e.message }));
+  logLine(`${r.ok ? 'PASS' : 'FAIL'} [macro quiet] ${r.message || ''}`);
+}
+
+async function runFeature(feat) {
+  if (feat === 'vol') return doVol('up');
+  if (feat === 'bright') return doBrightness(sim.brightness === 40 ? 85 : 40);
+  if (feat === 'dpad') return doKey('right');
+  if (feat === 'app') return doApp('youtube');
+  if (feat === 'yt') return doYtSearch('lofi beats 24/7');
+  if (feat === 'type') return doType('interstellar 4k');
+  if (feat === 'quiet') return doQuietMacro();
+  if (feat === 'kill') return doKill();
+}
+
+async function runAllTests() {
+  if (sessionMode !== 'test') setSessionMode('test');
+  const seq = [
+    () => doPower(true),
+    () => doVol('up'),
+    () => doBrightness(55),
+    () => doKey('right'),
+    () => doApp('youtube'),
+    () => doYtSearch('lofi beats 24/7'),
+    () => doKill(),
+    () => doQuietMacro(),
+  ];
+  logLine('--- START AUTOMATED FEATURE TOUR (Test Session) ---');
+  for (const step of seq) {
+    await step();
+    await new Promise((r) => setTimeout(r, 550));
+  }
+  logLine('--- COMPLETE: 8/8 features demonstrated safely ---');
+  showToast('Feature test tour complete!');
+}
+
+function renderStatus(state) {
+  if (!state?.transports) return;
+  const adb = state.transports.adb;
+  const cast = state.transports.castV2;
+  const adbEl = document.getElementById('tvv-adb-tag');
+  const castEl = document.getElementById('tvv-cast-tag');
+  adbEl.textContent = `ADB: ${String(adb?.status || '--').toUpperCase()}`;
+  adbEl.className = `tag ${adb?.connected ? 'tag-online' : adb?.status === 'unauthorized' ? 'tag-mock' : 'tag-alert'}`;
+  castEl.textContent = `CAST: ${cast?.connected ? 'ON' : 'OFF'}`;
+  castEl.className = `tag ${cast?.connected ? 'tag-online' : ''}`;
+}
+
+function bindEvents() {
+  document.getElementById('btn-session-test').addEventListener('click', () => setSessionMode('test'));
+  document.getElementById('btn-session-live').addEventListener('click', () => setSessionMode('live'));
+
+  document.getElementById('v-vol-down').addEventListener('click', () => doVol('down'));
+  document.getElementById('v-vol-up').addEventListener('click', () => doVol('up'));
+  document.getElementById('v-mute').addEventListener('click', doMute);
+  document.getElementById('v-on').addEventListener('click', () => doPower(true));
+  document.getElementById('v-off').addEventListener('click', () => doPower(false));
+  document.getElementById('v-kill').addEventListener('click', doKill);
+  document.getElementById('v-soft-sleep').addEventListener('click', doSoftSleep);
+  document.getElementById('v-quiet').addEventListener('click', doQuietMacro);
+
+  document.getElementById('v-bright').addEventListener('input', (e) => {
+    document.getElementById('v-bright-label').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('v-bright').addEventListener('change', (e) => doBrightness(e.target.value));
+
+  document.querySelectorAll('[data-v-key]').forEach((btn) =>
+    btn.addEventListener('click', () => doKey(btn.getAttribute('data-v-key')))
+  );
+  document.querySelectorAll('[data-v-app]').forEach((btn) =>
+    btn.addEventListener('click', () => doApp(btn.getAttribute('data-v-app')))
+  );
+  document.querySelectorAll('[data-v-input]').forEach((btn) =>
+    btn.addEventListener('click', () => doInput(btn.getAttribute('data-v-input')))
+  );
+  document.querySelectorAll('[data-sim-idx]').forEach((tile) =>
+    tile.addEventListener('click', () => {
+      const idx = Number(tile.getAttribute('data-sim-idx'));
+      sim.focusIdx = idx;
+      doApp(SIM_APPS[idx].id);
+    })
+  );
+
+  document.getElementById('v-yt-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    doYtSearch(document.getElementById('v-yt-input').value);
+  });
+  document.getElementById('v-type-btn').addEventListener('click', () => {
+    doType(document.getElementById('v-yt-input').value);
+  });
+
+  document.querySelectorAll('[data-live-rate]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      liveRateMs = Number(btn.getAttribute('data-live-rate'));
+      document.querySelectorAll('[data-live-rate]').forEach((b) => b.classList.remove('btn-primary'));
+      btn.classList.add('btn-primary');
+      startLiveTimer();
+    });
+  });
+  document.getElementById('btn-live-snap').addEventListener('click', grabLiveFrame);
+
+  // Tap-to-click on live TV screenshot
+  document.getElementById('tv-live-img').addEventListener('click', async (e) => {
+    if (sessionMode !== 'live') return;
+    const rect = e.target.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+    const marker = document.getElementById('tv-tap-marker');
+    marker.style.left = `${nx * 100}%`;
+    marker.style.top = `${ny * 100}%`;
+    marker.classList.remove('hidden');
+    setTimeout(() => marker.classList.add('hidden'), 600);
+    const r = await api('/api/tv/tap', { method: 'POST', body: { x: nx, y: ny } }).catch((err) => ({ ok: false, message: err.message }));
+    logLine(`${r.ok ? 'PASS' : 'FAIL'} [tap ${nx.toFixed(2)},${ny.toFixed(2)}] ${r.message || ''}`);
+    if (r.ok) setTimeout(grabLiveFrame, 400);
+  });
+
+  document.getElementById('btn-run-all-tests').addEventListener('click', runAllTests);
+  document.querySelectorAll('[data-test-feat]').forEach((btn) =>
+    btn.addEventListener('click', () => runFeature(btn.getAttribute('data-test-feat')))
+  );
+  document.getElementById('btn-clear-log').addEventListener('click', () => {
+    document.getElementById('test-log').textContent = '[CLEARED] Ready.\n';
+  });
+
+  window.addEventListener('beforeunload', stopLiveTimer);
+}
+
+async function boot() {
+  updateClock();
+  setInterval(updateClock, 1000);
+  bindEvents();
+  renderSim();
+
+  await ensureUnlocked();
+  subscribeEvents({ tv_state: renderStatus });
+  api('/api/tv/state').then(renderStatus).catch(() => {});
+}
+
+boot();
