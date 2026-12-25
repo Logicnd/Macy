@@ -12,6 +12,7 @@ import { executeCommand } from './commands/executor.js';
 import { WeatherService } from './services/weather.js';
 import { SystemStatsService } from './services/system-stats.js';
 import { NetworkScanService } from './services/network-scan.js';
+import { speakOnHost } from './services/tts.js';
 import { AutomationsEngine } from './automations/engine.js';
 import { PairingService, isLanAddress, normalizeIp } from './auth/pairing.js';
 
@@ -538,6 +539,10 @@ export function createMacyServer(configOverrides = {}) {
           const body = await readJsonBody(req);
           const result = await runCommand(body.text || '');
           return sendJson(res, 200, result);
+        }
+        if (method === 'POST' && pathname === '/api/tts/speak') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await speakOnHost(body.text || ''));
         }
 
         // Automations

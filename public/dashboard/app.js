@@ -2,6 +2,7 @@ import { hydrateIcons, icon } from '/shared/icons.js';
 import { api, subscribeEvents, formatTime, showToast, escapeHtml, withTokenUrl, initCollapsibles } from '/shared/api.js';
 import { ensureUnlocked, lockSession } from '/shared/auth-gate.js';
 import { initTvNav } from '/shared/tv-nav.js';
+import { isTtsEnabled, setTtsEnabled, speakBrowser, createWakeWordListener } from '/shared/voice.js';
 
 hydrateIcons();
 
@@ -231,12 +232,18 @@ function applyAuthControls(auth) {
   }
 }
 
+let lastCommandReply = '';
 function showCommandReply(res) {
   const box = document.getElementById('cmd-reply');
   const sourceEl = document.getElementById('cmd-source');
   sourceEl.textContent = `${res.source || 'rules'} -> ${res.intent || 'unknown'}`;
-  box.textContent = res.reply || (res.ok ? 'Done.' : 'Failed.');
+  const replyText = res.reply || (res.ok ? 'Done.' : 'Failed.');
+  lastCommandReply = replyText;
+  box.textContent = replyText;
   box.className = `notice ${res.fallback ? 'notice-warn' : res.ok ? 'notice-ok' : 'notice-error'}`;
+  if (isTtsEnabled()) {
+    speakBrowser(replyText);
+  }
   if (res.navigate && res.navigate !== '/') {
     setTimeout(() => {
       window.location.href = res.navigate;
@@ -285,6 +292,63 @@ function bindControls() {
       rec.onerror = () => showToast('Voice capture failed or cancelled.');
       rec.onend = () => micBtn.classList.remove('btn-warn');
       rec.start();
+    });
+  }
+
+  // TTS browser toggle + Host PC SAPI TTS + continuous "Hey Macy" Wake Word
+  const ttsBtn = document.getElementById('btn-tts-toggle');
+  function renderTtsBtn() {
+    const on = isTtsEnabled();
+    ttsBtn.classList.toggle('btn-good', on);
+    ttsBtn.textContent = on ? 'TTS ON' : 'TTS';
+  }
+  renderTtsBtn();
+  ttsBtn.addEventListener('click', () => {
+    const next = !isTtsEnabled();
+    setTtsEnabled(next);
+    renderTtsBtn();
+    showToast(next ? 'Browser TTS enabled.' : 'Browser TTS muted.');
+  });
+
+  document.getElementById('btn-host-tts').addEventListener('click', async () => {
+    const text = lastCommandReply || 'MACY online and ready.';
+    try {
+      const r = await api('/api/tts/speak', { method: 'POST', body: { text } });
+      showToast(r.message || (r.ok ? 'Spoke on host.' : 'Host TTS failed.'));
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  const wakeBtn = document.getElementById('btn-wake-word');
+  const wakeListener = createWakeWordListener({
+    onCommand: async (cmd) => {
+      document.getElementById('cmd-input').value = cmd;
+      showToast(`Heard: "${cmd}"`);
+      try {
+        const res = await api('/api/command', { method: 'POST', body: { text: cmd } });
+        showCommandReply(res);
+      } catch (err) {
+        showToast(err.message);
+      }
+    },
+    onState: (state) => {
+      wakeBtn.classList.toggle('btn-good', state === 'listening');
+      wakeBtn.textContent = state === 'listening' ? 'Listening' : state === 'denied' ? 'Mic Denied' : 'Wake Word';
+    },
+  });
+  if (!wakeListener.supported) {
+    wakeBtn.disabled = true;
+    wakeBtn.title = 'Web Speech API unavailable (requires localhost or HTTPS)';
+  } else {
+    wakeBtn.addEventListener('click', () => {
+      if (wakeListener.isActive()) {
+        wakeListener.stop();
+        showToast('Wake word stopped.');
+      } else {
+        wakeListener.start();
+        showToast('Say "Hey Macy <command>"...');
+      }
     });
   }
 

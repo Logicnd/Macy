@@ -130,7 +130,10 @@
         <div class="panel-body">
           <form id="cmd-form" class="btn-row" autocomplete="off">
             <input id="cmd-input" class="input input-grow" type="text" data-focusable placeholder='volume up, mute, open youtube, youtube lofi beats, kill app, reboot tv'>
-            <button type="button" id="mic-btn" class="btn btn-sm" data-focusable title="Voice input"><span data-icon="mic" data-icon-size="15"></span>Voice</button>
+            <button type="button" id="mic-btn" class="btn btn-sm" data-focusable title="Push-to-talk voice input"><span data-icon="mic" data-icon-size="15"></span>Voice</button>
+            <button type="button" id="btn-wake-word" class="btn btn-sm" data-focusable title='Continuous "Hey Macy" listener'>Wake Word</button>
+            <button type="button" id="btn-tts-toggle" class="btn btn-sm" data-focusable title="Speak replies aloud in browser">TTS</button>
+            <button type="button" id="btn-host-tts" class="btn btn-sm" data-focusable title="Speak last reply on host PC speakers">PC TTS</button>
             <button type="submit" class="btn btn-sm btn-primary" data-focusable><span data-icon="send" data-icon-size="14"></span>Run</button>
           </form>
           <div id="cmd-reply" class="notice hidden" style="margin-top: 8px;"></div>
