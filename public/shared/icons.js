@@ -44,6 +44,12 @@ const PATHS = {
   back: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
   apps: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   hdmi: '<polygon points="3 8 21 8 21 15 18 18 6 18 3 15 3 8"/><line x1="7" y1="12" x2="17" y2="12"/>',
+  youtube: '<rect x="2" y="5" width="20" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/>',
+  netflix: '<path d="M6 20V4h3l6 11.5V4h3v16h-3L9 8.5V20H6z" fill="currentColor" stroke="none"/>',
+  spotify: '<circle cx="12" cy="12" r="9"/><path d="M7.5 9.8c3.2-1 6.7-.8 9.5.6"/><path d="M8.3 13c2.6-.7 5.5-.5 7.8.6"/><path d="M9.2 16c1.9-.5 4-.3 5.8.5"/>',
+  smarttube: '<rect x="3" y="6" width="18" height="12" rx="1"/><polygon points="10 9.5 15.5 12 10 14.5 10 9.5" fill="currentColor" stroke="none"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="9" y1="3" x2="12" y2="6"/><line x1="15" y1="3" x2="12" y2="6"/>',
+  prime: '<polygon points="5 6 14 11 5 16 5 6" fill="currentColor" stroke="none"/><path d="M4 18.5c4.5 2.2 10.5 2.2 15.5-.5"/><polyline points="17 17.5 20 17.8 18.5 20.3"/>',
+  macy: '<rect x="3" y="4" width="18" height="13" rx="1"/><rect x="6" y="7" width="12" height="7" fill="currentColor" fill-opacity="0.2" stroke="none"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="17" x2="12" y2="20"/><rect x="10.5" y="9" width="3" height="3" fill="currentColor" stroke="none"/>',
 };
 
 export function icon(name, size = 18, extraClass = '') {

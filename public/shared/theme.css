@@ -629,13 +629,114 @@ select:focus-visible,
   max-width: 240px;
 }
 
+.dpad-grid .btn-dpad-arrow {
+  background-color: #2f333b;
+  border-color: #484c57;
+}
+
+.dpad-grid .btn-dpad-corner {
+  background-color: #222429;
+  color: var(--text-muted);
+  border-color: #34373e;
+}
+
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.app-tile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 11px;
+  background-color: #222429;
+  color: var(--text-main);
+  border: 1px solid var(--border-main);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.app-tile:hover {
+  background-color: #2d3037;
+  border-color: var(--border-strong);
+}
+
+.app-tile svg {
+  flex-shrink: 0;
+}
+
+.app-yt { border-left-color: #d83c3e; }
+.app-yt svg { color: #e55355; }
+.app-nf { border-left-color: #c92a2a; }
+.app-nf svg { color: #e03131; }
+.app-sp { border-left-color: #2ea043; }
+.app-sp svg { color: #3fb950; }
+.app-st { border-left-color: #d99b26; }
+.app-st svg { color: #e0ac3f; }
+.app-pr { border-left-color: #2e9db5; }
+.app-pr svg { color: #3eb5cf; }
+.app-mc { border-left-color: #3b82c4; }
+.app-mc svg { color: #569cd6; }
+
+.clean-details {
+  border: 1px solid var(--border-main);
+  background-color: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  margin-bottom: 12px;
+}
+
+.clean-details > summary {
+  cursor: pointer;
+  padding: 9px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  user-select: none;
+  list-style: none;
+}
+
+.clean-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.clean-details[open] > summary {
+  border-bottom: 1px solid var(--border-main);
+  color: var(--text-main);
+}
+
+.clean-details .pair-form-grid {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding: 10px 12px;
+}
+
+.deck-block {
+  background-color: var(--bg-inset);
+  border: 1px solid #2e3037;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+}
+
+.deck-divider {
+  border-top: 1px solid #2e3037;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
 .quick-tv-strip {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-main);
 }
 
 @media (max-width: 768px) {

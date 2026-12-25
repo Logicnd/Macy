@@ -274,20 +274,9 @@ function bindControls() {
     });
   }
 
-  document.getElementById('btn-wake').addEventListener('click', () =>
-    api('/api/tv/wake', { method: 'POST' }).then((r) => showToast(r.message || 'Wake sent.')).catch((e) => showToast(e.message))
-  );
   document.getElementById('btn-discover').addEventListener('click', () =>
     api('/api/tv/discover', { method: 'POST' })
       .then((r) => showToast(r.ok ? `Found ${r.devices.length} renderer(s).` : r.message || 'No TV found.'))
-      .catch((e) => showToast(e.message))
-  );
-  document.getElementById('btn-power-off').addEventListener('click', () =>
-    api('/api/tv/power-off', { method: 'POST' })
-      .then((r) => {
-        showToast(r.message || 'Power off requested.');
-        document.getElementById('tv-cap-note').textContent = r.message || '';
-      })
       .catch((e) => showToast(e.message))
   );
 

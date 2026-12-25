@@ -79,35 +79,46 @@
 
       <section class="panel">
         <div class="panel-header">
-          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>Connect TV, D-Pad, HDMI &amp; Apps</span>
+          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>TV Deck &amp; Apps</span>
           <button type="button" id="r-adb-connect" class="btn btn-sm btn-good">Connect TV</button>
         </div>
         <div class="panel-body">
-          <form id="r-adb-pair-form" class="btn-row" style="margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-main);">
-            <input id="r-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port" style="width: 110px;" required>
-            <input id="r-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="TV PIN" style="flex: 1; min-width: 100px;" required>
-            <button type="submit" class="btn btn-primary btn-sm">Pair TV</button>
-          </form>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 260px; margin: 0 auto 12px auto;">
-            <button type="button" class="btn btn-sm" data-r-key="back"><span data-icon="back" data-icon-size="16"></span></button>
-            <button type="button" class="btn btn-sm" data-r-key="up"><span data-icon="arrowUp" data-icon-size="18"></span></button>
-            <button type="button" class="btn btn-sm" data-r-key="home"><span data-icon="home" data-icon-size="16"></span></button>
-            <button type="button" class="btn btn-sm" data-r-key="left"><span data-icon="arrowLeft" data-icon-size="18"></span></button>
-            <button type="button" class="btn btn-sm btn-primary" data-r-key="ok">OK</button>
-            <button type="button" class="btn btn-sm" data-r-key="right"><span data-icon="arrowRight" data-icon-size="18"></span></button>
-            <button type="button" class="btn btn-sm" data-r-key="menu">Menu</button>
-            <button type="button" class="btn btn-sm" data-r-key="down"><span data-icon="arrowDown" data-icon-size="18"></span></button>
-            <button type="button" class="btn btn-sm" data-r-key="settings">Set</button>
+          <details class="clean-details">
+            <summary>Pair TV via Wireless Debugging PIN</summary>
+            <form id="r-adb-pair-form" class="pair-form-grid">
+              <input id="r-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port" required>
+              <input id="r-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="TV PIN" required>
+              <button type="submit" class="btn btn-primary btn-sm pair-submit">Pair TV</button>
+            </form>
+          </details>
+          <div class="deck-block" style="margin-bottom: 10px;">
+            <div class="dpad-grid" style="margin: 0 auto;">
+              <button type="button" class="btn btn-sm btn-dpad-corner" data-r-key="back" title="Back"><span data-icon="back" data-icon-size="16"></span></button>
+              <button type="button" class="btn btn-sm btn-dpad-arrow" data-r-key="up" title="Up"><span data-icon="arrowUp" data-icon-size="18"></span></button>
+              <button type="button" class="btn btn-sm btn-dpad-corner" data-r-key="home" title="Home"><span data-icon="home" data-icon-size="16"></span></button>
+              <button type="button" class="btn btn-sm btn-dpad-arrow" data-r-key="left" title="Left"><span data-icon="arrowLeft" data-icon-size="18"></span></button>
+              <button type="button" class="btn btn-sm btn-primary" data-r-key="ok">OK</button>
+              <button type="button" class="btn btn-sm btn-dpad-arrow" data-r-key="right" title="Right"><span data-icon="arrowRight" data-icon-size="18"></span></button>
+              <button type="button" class="btn btn-sm btn-dpad-corner" data-r-key="menu">Menu</button>
+              <button type="button" class="btn btn-sm btn-dpad-arrow" data-r-key="down" title="Down"><span data-icon="arrowDown" data-icon-size="18"></span></button>
+              <button type="button" class="btn btn-sm btn-dpad-corner" data-r-key="settings">Set</button>
+            </div>
+          </div>
+          <div class="deck-block" style="margin-bottom: 10px;">
+            <div class="stat-label" style="margin-bottom: 8px;">Apps</div>
+            <div class="app-grid">
+              <button type="button" class="app-tile app-yt" data-r-app="youtube"><span data-icon="youtube" data-icon-size="18"></span><span>YouTube</span></button>
+              <button type="button" class="app-tile app-nf" data-r-app="netflix"><span data-icon="netflix" data-icon-size="18"></span><span>Netflix</span></button>
+              <button type="button" class="app-tile app-sp" data-r-app="spotify"><span data-icon="spotify" data-icon-size="18"></span><span>Spotify</span></button>
+              <button type="button" class="app-tile app-st" data-r-app="smarttube"><span data-icon="smarttube" data-icon-size="18"></span><span>SmartTube</span></button>
+              <button type="button" class="app-tile app-pr" data-r-app="prime"><span data-icon="prime" data-icon-size="18"></span><span>Prime</span></button>
+              <button type="button" class="app-tile app-mc" data-r-app="macy"><span data-icon="macy" data-icon-size="18"></span><span>MACY TV</span></button>
+            </div>
           </div>
           <div class="btn-row" style="margin-bottom: 10px;">
-            <button type="button" class="btn btn-sm" data-r-input="hdmi1" style="flex:1;">HDMI 1</button>
-            <button type="button" class="btn btn-sm" data-r-input="hdmi2" style="flex:1;">HDMI 2</button>
-            <button type="button" class="btn btn-sm" data-r-input="hdmi3" style="flex:1;">HDMI 3</button>
-          </div>
-          <div class="btn-row" style="margin-bottom: 10px;">
-            <button type="button" class="btn btn-sm" data-r-app="youtube" style="flex:1;">YouTube</button>
-            <button type="button" class="btn btn-sm" data-r-app="netflix" style="flex:1;">Netflix</button>
-            <button type="button" class="btn btn-sm" data-r-app="spotify" style="flex:1;">Spotify</button>
+            <button type="button" class="btn btn-sm" data-r-input="hdmi1" style="flex:1;"><span data-icon="hdmi" data-icon-size="14"></span>HDMI 1</button>
+            <button type="button" class="btn btn-sm" data-r-input="hdmi2" style="flex:1;"><span data-icon="hdmi" data-icon-size="14"></span>HDMI 2</button>
+            <button type="button" class="btn btn-sm" data-r-input="hdmi3" style="flex:1;"><span data-icon="hdmi" data-icon-size="14"></span>HDMI 3</button>
           </div>
           <form id="r-type-form" class="btn-row">
             <input id="r-type-input" class="input input-grow" type="text" placeholder="Type on TV keyboard...">

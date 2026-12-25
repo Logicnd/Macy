@@ -192,8 +192,10 @@ document.querySelectorAll('[data-r-input]').forEach((btn) => {
 
 document.querySelectorAll('[data-r-app]').forEach((btn) => {
   btn.addEventListener('click', async () => {
+    const app = btn.getAttribute('data-r-app');
     try {
-      const r = await api('/api/tv/app', { method: 'POST', body: { app: btn.getAttribute('data-r-app') } });
+      const body = app === 'macy' ? { url: window.location.origin + '/' } : { app };
+      const r = await api('/api/tv/app', { method: 'POST', body });
       showToast(r.message || 'App launched.');
     } catch (err) {
       showToast(err.message);
