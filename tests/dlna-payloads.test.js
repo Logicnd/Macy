@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMagicPacket, parseMac } from '../src/tv/wol.js';
+import { buildMagicPacket, parseMac, deriveSubnetBroadcast } from '../src/tv/wol.js';
 import { parseSsdpResponse, parseDeviceDescriptionXml } from '../src/tv/ssdp.js';
 import {
   AV_TRANSPORT_SERVICE,
@@ -35,6 +35,8 @@ test('builds valid 102-byte Wake-on-LAN magic packet for Macy TV MAC', () => {
   }
 
   assert.throws(() => buildMagicPacket('invalid-mac'));
+  assert.equal(deriveSubnetBroadcast('192.168.1.244'), '192.168.1.255');
+  assert.equal(deriveSubnetBroadcast('not-an-ip'), null);
 });
 
 test('escapes XML and formats/parses DLNA timestamps', () => {

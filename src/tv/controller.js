@@ -449,20 +449,46 @@ export class TvController extends EventEmitter {
 
   async wake() {
     if (this.mockTv) return this.mockTv.wake();
-    const wolResult = await sendWakeOnLan(this.config.tvMac);
+    const wolResult = await sendWakeOnLan(this.config.tvMac, {
+      localAddress: this.config.publicHost,
+      tvIp: this.config.tvIp,
+      rounds: 3,
+      intervalMs: 150,
+    });
     const extras = [];
     if (this.adb && this.adb.lastStatus === 'device') {
       const r = await this.adb.wake().catch(() => ({ ok: false }));
       if (r.ok) extras.push('ADB wakeup');
-    } else if (this.atvRemote && this.atvRemote.connected) {
-      const r = this.atvRemote.sendKey('wakeup');
-      if (r.ok) extras.push('Remote v2 wakeup');
+      if (this.adb.displayPower === 'OFF') {
+        const p = await this.adb.sendKey('power').catch(() => ({ ok: false }));
+        if (p.ok) extras.push('ADB power');
+      }
     }
+    if (this.atvRemote && this.atvRemote.connected) {
+      if (this.atvRemote.powered === false) {
+        const r = this.atvRemote.sendPower();
+        if (r.ok) extras.push('Remote v2 power');
+      } else {
+        const r = this.atvRemote.sendKey('wakeup');
+        if (r.ok) extras.push('Remote v2 wakeup');
+      }
+    }
+
+    // Re-probe transports shortly after wake burst so status turns green promptly
+    const reconnectTimer = setTimeout(() => {
+      this.adb?.connect().catch(() => {});
+      this.castV2?.connect({ timeoutMs: 3000 }).catch(() => {});
+      if (this.atvRemote?.cert && !this.atvRemote.connected && !this.atvRemote.pairing) {
+        this.atvRemote.connect().catch(() => {});
+      }
+    }, 3500);
+    if (typeof reconnectTimer.unref === 'function') reconnectTimer.unref();
+
     return {
       ...wolResult,
       message: extras.length
-        ? `Sent Wake-on-LAN + ${extras.join(' + ')} to ${this.config.tvName}.`
-        : `Wake-on-LAN magic packet sent to ${this.config.tvName} (${wolResult.mac}).`,
+        ? `Sent ${wolResult.packetsSent} WoL packets (${wolResult.localAddress}) + ${extras.join(' + ')} to ${this.config.tvName}.`
+        : `Sent ${wolResult.packetsSent} WoL packets via ${wolResult.localAddress} to ${this.config.tvName} (${wolResult.mac}).`,
     };
   }
 
