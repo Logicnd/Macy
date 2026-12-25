@@ -17,128 +17,149 @@
       <span class="version-tag" id="version-tag">0.1.0.0</span>
     </div>
     <nav class="nav-tabs" aria-label="Main navigation">
-      <a class="nav-tab active" href="/" data-focusable><span data-icon="home" data-icon-size="15"></span>Dashboard</a>
-      <a class="nav-tab" href="/library/" data-focusable><span data-icon="folder" data-icon-size="15"></span>Library</a>
-      <a class="nav-tab" href="/automations/" data-focusable><span data-icon="scene" data-icon-size="15"></span>Automations</a>
-      <a class="nav-tab" href="/remote/" data-focusable><span data-icon="remote" data-icon-size="15"></span>Remote</a>
-      <a class="nav-tab" href="/screensaver/" data-focusable><span data-icon="screen" data-icon-size="15"></span>Screensaver</a>
+      <a class="nav-tab active" href="/" data-focusable><span data-icon="home" data-icon-size="14"></span>Dashboard</a>
+      <a class="nav-tab" href="/library/" data-focusable><span data-icon="folder" data-icon-size="14"></span>Library</a>
+      <a class="nav-tab" href="/automations/" data-focusable><span data-icon="scene" data-icon-size="14"></span>Automations</a>
+      <a class="nav-tab" href="/remote/" data-focusable><span data-icon="remote" data-icon-size="14"></span>Remote</a>
+      <a class="nav-tab" href="/screensaver/" data-focusable><span data-icon="screen" data-icon-size="14"></span>Saver</a>
     </nav>
     <div class="status-strip">
-      <span class="tag" id="tv-status-tag">TV: CHECKING</span>
+      <span class="tag" id="tv-status-tag">TV: --</span>
       <span class="tag" id="adb-status-tag">ADB: --</span>
       <span class="tag" id="atv-status-tag">REMOTE: --</span>
       <span class="tag" id="cast-status-tag">CAST: --</span>
-      <span class="tag tag-mock hidden" id="mock-tag">MOCK TV</span>
+      <span class="tag tag-mock hidden" id="mock-tag">MOCK</span>
       <span class="tag tag-info hidden" id="pin-tag">PIN: ------</span>
       <button type="button" id="btn-rotate-pin" class="btn btn-sm hidden" data-focusable>New PIN</button>
       <button type="button" id="btn-revoke-all" class="btn btn-sm btn-danger hidden" data-focusable>Kick All</button>
-      <button type="button" id="btn-lock" class="btn btn-sm hidden" data-focusable><span data-icon="lock" data-icon-size="14"></span>Lock</button>
+      <button type="button" id="btn-lock" class="btn btn-sm hidden" data-focusable><span data-icon="lock" data-icon-size="13"></span>Lock</button>
     </div>
   </header>
 
   <main class="container">
     <div class="grid grid-dash">
       <!-- Command Bar -->
-      <section class="panel col-12 dash-cmd">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="send" data-icon-size="15"></span>Command Console (Rules First + Optional Local Ollama)</span>
-          <span class="mono dim" id="cmd-source">READY</span>
-        </div>
+      <details class="panel col-12 dash-cmd" open data-fold-id="cmd">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="send" data-icon-size="14"></span>Command Console</span>
+          <span class="summary-right">
+            <span class="mono dim" id="cmd-source">READY</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
         <div class="panel-body">
           <form id="cmd-form" class="btn-row" autocomplete="off">
-            <input id="cmd-input" class="input input-grow" type="text" data-focusable placeholder='Try: "volume 40", "mute", "show weather", "movie night", "play <title>", "turn off tv"'>
-            <button type="button" id="mic-btn" class="btn" data-focusable title="Voice input"><span data-icon="mic" data-icon-size="16"></span>Voice</button>
-            <button type="submit" class="btn btn-primary" data-focusable><span data-icon="send" data-icon-size="16"></span>Run</button>
+            <input id="cmd-input" class="input input-grow" type="text" data-focusable placeholder='volume up, mute, open youtube, show weather, movie night'>
+            <button type="button" id="mic-btn" class="btn btn-sm" data-focusable title="Voice input"><span data-icon="mic" data-icon-size="15"></span>Voice</button>
+            <button type="submit" class="btn btn-sm btn-primary" data-focusable><span data-icon="send" data-icon-size="14"></span>Run</button>
           </form>
-          <div id="cmd-reply" class="notice hidden" style="margin-top: 10px;"></div>
+          <div id="cmd-reply" class="notice hidden" style="margin-top: 8px;"></div>
         </div>
-      </section>
+      </details>
 
       <!-- Clock -->
-      <section class="panel col-4 dash-clock">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="clock" data-icon-size="15"></span>Local Clock</span>
-          <span class="mono dim" id="clock-tz">LOCAL</span>
-        </div>
+      <details class="panel col-4 dash-clock" open data-fold-id="clock">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="clock" data-icon-size="14"></span>Local Clock</span>
+          <span class="summary-right">
+            <span class="mono dim" id="clock-tz">LOCAL</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
         <div class="panel-body">
           <div class="clock-big" id="clock-time">--:--:--</div>
           <div class="clock-date" id="clock-date">Loading date...</div>
         </div>
-      </section>
+      </details>
 
       <!-- Weather -->
-      <section class="panel col-4 dash-weather">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="sun" data-icon-size="15"></span>Weather (Open-Meteo)</span>
-          <button type="button" id="weather-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="14"></span></button>
-        </div>
-        <div class="panel-body" id="weather-body">
-          <div class="muted">Loading local weather...</div>
-        </div>
-      </section>
-
-      <!-- Quick Scenes & TV Control -->
-      <section class="panel col-4 dash-tv">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="tv" data-icon-size="15"></span>Network &amp; Quick Scenes</span>
-          <span class="mono dim" id="tv-target">192.168.1.244</span>
-        </div>
+      <details class="panel col-4 dash-weather" open data-fold-id="weather">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="sun" data-icon-size="14"></span>Weather (Open-Meteo)</span>
+          <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+        </summary>
         <div class="panel-body">
-          <div class="url-bar">
+          <div id="weather-body"><div class="muted">Loading local weather...</div></div>
+          <div style="margin-top: 8px; text-align: right;">
+            <button type="button" id="weather-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="13"></span>Refresh</button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Network & Quick Scenes -->
+      <details class="panel col-4 dash-tv" open data-fold-id="tv">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="tv" data-icon-size="14"></span>Network &amp; Scenes</span>
+          <span class="summary-right">
+            <span class="mono dim" id="tv-target">192.168.1.244</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
+        <div class="panel-body">
+          <div class="url-bar" style="margin-bottom: 8px;">
             <span class="stat-label">LAN</span>
             <span class="url-bar-code" id="lan-url-text">http://192.168.1.194:8765/</span>
             <button type="button" id="btn-copy-url" class="btn btn-sm" data-focusable>Copy</button>
             <a class="btn btn-sm btn-primary" href="/remote/" data-focusable>Remote</a>
           </div>
-          <div class="btn-row" style="margin-bottom: 10px;">
+          <div class="btn-row" style="margin-bottom: 6px;">
             <button type="button" class="btn btn-sm" data-scene="movie-night" data-focusable>Movie Night</button>
             <button type="button" class="btn btn-sm" data-scene="morning" data-focusable>Morning</button>
             <button type="button" class="btn btn-sm" data-scene="sleep" data-focusable>Sleep</button>
-            <button type="button" id="btn-discover" class="btn btn-sm" data-focusable><span data-icon="search" data-icon-size="14"></span>Discover</button>
+            <button type="button" id="btn-discover" class="btn btn-sm" data-focusable><span data-icon="search" data-icon-size="13"></span>Scan</button>
           </div>
-          <div class="mono dim" id="tv-cap-note" style="font-size: 0.78rem;">
-            ADB direct link active when connected to 192.168.1.244:5555.
+          <div class="mono dim" id="tv-cap-note" style="font-size: 0.76rem;">
+            Failover: ADB &rarr; Remote v2 &rarr; Cast v2 &rarr; DLNA.
           </div>
         </div>
-      </section>
+      </details>
 
-      <!-- Full-Throttle ADB TV Deck -->
-      <section class="panel col-12 dash-deck">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>Macy TV Deck</span>
-          <span class="btn-row">
+      <!-- Macy TV Deck -->
+      <details class="panel col-12 dash-deck" open data-fold-id="deck">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="apps" data-icon-size="14"></span>Macy TV Deck</span>
+          <span class="summary-right">
             <span class="mono dim" id="adb-fg-app">App: --</span>
-            <button type="button" id="btn-cast-connect" class="btn btn-sm" data-focusable><span data-icon="cast" data-icon-size="14"></span>Connect Cast</button>
-            <button type="button" id="btn-adb-connect" class="btn btn-sm btn-good" data-focusable><span data-icon="refresh" data-icon-size="14"></span>Connect TV</button>
-            <button type="button" id="btn-adb-shot" class="btn btn-sm" data-focusable><span data-icon="camera" data-icon-size="14"></span>Screenshot</button>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
           </span>
-        </div>
+        </summary>
         <div class="panel-body">
-          <div class="quick-tv-strip">
-            <button type="button" id="deck-vol-down" class="btn btn-sm" data-focusable><span data-icon="minus" data-icon-size="14"></span>Vol</button>
-            <button type="button" id="deck-mute" class="btn btn-sm" data-focusable><span data-icon="mute" data-icon-size="14"></span>Mute</button>
-            <button type="button" id="deck-vol-up" class="btn btn-sm" data-focusable><span data-icon="plus" data-icon-size="14"></span>Vol</button>
-            <button type="button" id="deck-wake" class="btn btn-sm btn-good" data-focusable><span data-icon="power" data-icon-size="14"></span>Wake</button>
-            <button type="button" id="deck-power-off" class="btn btn-sm btn-danger" data-focusable><span data-icon="power" data-icon-size="14"></span>Off</button>
+          <div class="toolbar-row">
+            <div class="btn-row">
+              <button type="button" id="btn-adb-connect" class="btn btn-sm btn-good" data-focusable><span data-icon="refresh" data-icon-size="13"></span>Connect TV</button>
+              <button type="button" id="btn-cast-connect" class="btn btn-sm" data-focusable><span data-icon="cast" data-icon-size="13"></span>Cast</button>
+              <button type="button" id="btn-adb-shot" class="btn btn-sm" data-focusable><span data-icon="camera" data-icon-size="13"></span>Shot</button>
+            </div>
           </div>
 
-          <details class="clean-details">
-            <summary data-focusable>Pair TV (Official Remote v2 Code or ADB PIN)</summary>
-            <div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;">
+          <div class="quick-tv-strip">
+            <button type="button" id="deck-vol-down" class="btn btn-sm" data-focusable><span data-icon="minus" data-icon-size="13"></span>Vol</button>
+            <button type="button" id="deck-mute" class="btn btn-sm" data-focusable><span data-icon="mute" data-icon-size="13"></span>Mute</button>
+            <button type="button" id="deck-vol-up" class="btn btn-sm" data-focusable><span data-icon="plus" data-icon-size="13"></span>Vol</button>
+            <button type="button" id="deck-wake" class="btn btn-sm btn-good" data-focusable><span data-icon="power" data-icon-size="13"></span>On</button>
+            <button type="button" id="deck-power-off" class="btn btn-sm btn-danger" data-focusable><span data-icon="power" data-icon-size="13"></span>Off</button>
+          </div>
+
+          <details class="clean-details" data-fold-id="deck_pair">
+            <summary data-focusable>
+              <span>Pair TV (Remote v2 Code or ADB PIN)</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
               <div>
-                <div class="stat-label" style="margin-bottom: 6px;">Android TV Remote v2 (No Dev Mode Needed — Port 6466/6467)</div>
-                <form id="atv-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding-bottom: 10px; border-bottom: 1px solid var(--border-main);">
+                <div class="stat-label" style="margin-bottom: 5px;">Android TV Remote v2 (No Dev Mode — 6466/6467)</div>
+                <form id="atv-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding: 0 0 8px 0; border-bottom: 1px solid var(--border-main);">
                   <button type="button" id="btn-atv-start" class="btn btn-sm btn-good pair-label" data-focusable>Show Code on TV</button>
-                  <input id="atv-pair-code" class="input mono" type="text" maxlength="8" placeholder="6-char TV Code" style="width: 170px; text-transform: uppercase;" required data-focusable>
+                  <input id="atv-pair-code" class="input mono" type="text" maxlength="8" placeholder="6-char TV Code" style="width: 150px; text-transform: uppercase;" required data-focusable>
                   <button type="submit" class="btn btn-sm btn-primary pair-submit" data-focusable>Submit Code</button>
                   <span class="mono dim pair-msg" id="atv-pair-msg"></span>
                 </form>
               </div>
               <div>
-                <div class="stat-label" style="margin-bottom: 6px;">ADB Wireless Debugging (Optional — Port 5555)</div>
-                <form id="adb-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding-bottom: 0; border-bottom: none;">
-                  <input id="adb-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port (e.g. 37123)" style="width: 190px;" required data-focusable>
-                  <input id="adb-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit TV PIN" style="width: 160px;" required data-focusable>
+                <div class="stat-label" style="margin-bottom: 5px;">ADB Wireless Debugging (5555)</div>
+                <form id="adb-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding: 0; border-bottom: none;">
+                  <input id="adb-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port" style="width: 130px;" required data-focusable>
+                  <input id="adb-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="ADB PIN" style="width: 130px;" required data-focusable>
                   <button type="submit" class="btn btn-sm btn-primary pair-submit" data-focusable>Send Pair PIN</button>
                   <span class="mono dim pair-msg" id="adb-pair-msg"></span>
                 </form>
@@ -146,118 +167,136 @@
             </div>
           </details>
 
-          <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
-            <!-- D-Pad -->
-            <div class="deck-block">
-              <div class="stat-label" style="margin-bottom: 8px;">D-Pad &amp; Navigation</div>
-              <div class="dpad-grid">
+          <details class="clean-details" open data-fold-id="deck_apps">
+            <summary data-focusable>
+              <span>Apps &amp; HDMI Inputs</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px;">
+              <div class="app-grid">
+                <button type="button" class="app-tile app-yt" data-adb-app="youtube" data-focusable><span data-icon="youtube" data-icon-size="16"></span><span>YouTube</span></button>
+                <button type="button" class="app-tile app-nf" data-adb-app="netflix" data-focusable><span data-icon="netflix" data-icon-size="16"></span><span>Netflix</span></button>
+                <button type="button" class="app-tile app-sp" data-adb-app="spotify" data-focusable><span data-icon="spotify" data-icon-size="16"></span><span>Spotify</span></button>
+                <button type="button" class="app-tile app-st" data-adb-app="smarttube" data-focusable><span data-icon="smarttube" data-icon-size="16"></span><span>SmartTube</span></button>
+                <button type="button" class="app-tile app-pr" data-adb-app="prime" data-focusable><span data-icon="prime" data-icon-size="16"></span><span>Prime</span></button>
+                <button type="button" class="app-tile app-mc" data-adb-app="macy" data-focusable><span data-icon="macy" data-icon-size="16"></span><span>MACY TV</span></button>
+              </div>
+              <div class="btn-row" style="margin-top: 8px;">
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi1" data-focusable><span data-icon="hdmi" data-icon-size="13"></span>HDMI 1</button>
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi2" data-focusable><span data-icon="hdmi" data-icon-size="13"></span>HDMI 2</button>
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi3" data-focusable><span data-icon="hdmi" data-icon-size="13"></span>HDMI 3</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="clean-details" open data-fold-id="deck_dpad">
+            <summary data-focusable>
+              <span>D-Pad &amp; Navigation</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px;">
+              <div class="dpad-grid" style="margin: 0 auto;">
                 <button type="button" class="btn btn-sm btn-dpad-corner" data-adb-key="back" data-focusable title="Back"><span data-icon="back" data-icon-size="15"></span></button>
-                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="up" data-focusable title="Up"><span data-icon="arrowUp" data-icon-size="18"></span></button>
+                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="up" data-focusable title="Up"><span data-icon="arrowUp" data-icon-size="17"></span></button>
                 <button type="button" class="btn btn-sm btn-dpad-corner" data-adb-key="home" data-focusable title="Home"><span data-icon="home" data-icon-size="15"></span></button>
-                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="left" data-focusable title="Left"><span data-icon="arrowLeft" data-icon-size="18"></span></button>
+                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="left" data-focusable title="Left"><span data-icon="arrowLeft" data-icon-size="17"></span></button>
                 <button type="button" class="btn btn-sm btn-primary" data-adb-key="ok" data-focusable>OK</button>
-                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="right" data-focusable title="Right"><span data-icon="arrowRight" data-icon-size="18"></span></button>
+                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="right" data-focusable title="Right"><span data-icon="arrowRight" data-icon-size="17"></span></button>
                 <button type="button" class="btn btn-sm btn-dpad-corner" data-adb-key="menu" data-focusable>Menu</button>
-                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="down" data-focusable title="Down"><span data-icon="arrowDown" data-icon-size="18"></span></button>
+                <button type="button" class="btn btn-sm btn-dpad-arrow" data-adb-key="down" data-focusable title="Down"><span data-icon="arrowDown" data-icon-size="17"></span></button>
                 <button type="button" class="btn btn-sm btn-dpad-corner" data-adb-key="settings" data-focusable>Set</button>
               </div>
             </div>
+          </details>
 
-            <!-- App Launcher & HDMI Inputs -->
-            <div class="deck-block">
-              <div class="stat-label" style="margin-bottom: 8px;">Apps</div>
-              <div class="app-grid">
-                <button type="button" class="app-tile app-yt" data-adb-app="youtube" data-focusable><span data-icon="youtube" data-icon-size="18"></span><span>YouTube</span></button>
-                <button type="button" class="app-tile app-nf" data-adb-app="netflix" data-focusable><span data-icon="netflix" data-icon-size="18"></span><span>Netflix</span></button>
-                <button type="button" class="app-tile app-sp" data-adb-app="spotify" data-focusable><span data-icon="spotify" data-icon-size="18"></span><span>Spotify</span></button>
-                <button type="button" class="app-tile app-st" data-adb-app="smarttube" data-focusable><span data-icon="smarttube" data-icon-size="18"></span><span>SmartTube</span></button>
-                <button type="button" class="app-tile app-pr" data-adb-app="prime" data-focusable><span data-icon="prime" data-icon-size="18"></span><span>Prime</span></button>
-                <button type="button" class="app-tile app-mc" data-adb-app="macy" data-focusable><span data-icon="macy" data-icon-size="18"></span><span>MACY TV</span></button>
-              </div>
-              <div class="deck-divider">
-                <div class="stat-label" style="margin-bottom: 8px;">HDMI Inputs</div>
-                <div class="btn-row">
-                  <button type="button" class="btn btn-sm" data-adb-input="hdmi1" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 1</button>
-                  <button type="button" class="btn btn-sm" data-adb-input="hdmi2" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 2</button>
-                  <button type="button" class="btn btn-sm" data-adb-input="hdmi3" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 3</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Keyboard Typing -->
-            <div class="deck-block">
-              <div class="stat-label" style="margin-bottom: 8px;"><span data-icon="keyboard" data-icon-size="13"></span> Type on TV Keyboard</div>
-              <form id="adb-type-form" style="display: flex; flex-direction: column; gap: 8px;">
-                <input id="adb-type-input" class="input" type="text" placeholder="Search or type on Macy TV..." data-focusable>
-                <div class="btn-row">
-                  <button type="submit" class="btn btn-sm" data-submit="false" data-focusable>Send Text</button>
-                  <button type="button" id="adb-type-enter" class="btn btn-sm btn-primary" data-focusable>Send + Enter</button>
-                </div>
+          <details class="clean-details" style="margin-bottom: 0;" data-fold-id="deck_type">
+            <summary data-focusable>
+              <span><span data-icon="keyboard" data-icon-size="13"></span> Type on TV &amp; Screenshot</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px;">
+              <form id="adb-type-form" class="btn-row">
+                <input id="adb-type-input" class="input input-grow" type="text" placeholder="Search or type on Macy TV..." data-focusable>
+                <button type="submit" class="btn btn-sm" data-submit="false" data-focusable>Send</button>
+                <button type="button" id="adb-type-enter" class="btn btn-sm btn-primary" data-focusable>Send+Enter</button>
               </form>
-              <div id="adb-shot-wrap" class="hidden" style="margin-top: 10px; border: 1px solid var(--border-main); background: var(--bg-inset);">
+              <div id="adb-shot-wrap" class="hidden" style="margin-top: 8px; border: 1px solid var(--border-main); background: var(--bg-inset);">
                 <img id="adb-shot-img" alt="Macy TV Screenshot" style="width: 100%; display: block;">
               </div>
             </div>
-          </div>
+          </details>
         </div>
-      </section>
+      </details>
 
       <!-- Now Playing & Queue -->
-      <section class="panel col-7 dash-now">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="cast" data-icon-size="15"></span>Now Playing &amp; Transport</span>
-          <span class="tag" id="transport-tag">STOPPED</span>
-        </div>
+      <details class="panel col-7 dash-now" open data-fold-id="now">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="cast" data-icon-size="14"></span>Now Playing &amp; Queue</span>
+          <span class="summary-right">
+            <span class="tag" id="transport-tag">STOPPED</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
         <div class="panel-body">
-          <div style="margin-bottom: 12px;">
-            <div style="font-size: 1.25rem; font-weight: 700;" id="np-title">Nothing playing</div>
-            <div class="mono muted" id="np-sub" style="font-size: 0.85rem;">Idle</div>
+          <div style="margin-bottom: 8px;">
+            <div style="font-size: 1.05rem; font-weight: 700;" id="np-title">Nothing playing</div>
+            <div class="mono muted" id="np-sub" style="font-size: 0.8rem;">Idle</div>
           </div>
 
-          <div style="margin-bottom: 12px;">
+          <div style="margin-bottom: 8px;">
             <input type="range" id="seek-slider" class="range-input" min="0" max="100" value="0" data-focusable aria-label="Playback position">
-            <div style="display: flex; justify-content: space-between; font-size: 0.82rem;" class="mono muted">
+            <div style="display: flex; justify-content: space-between; font-size: 0.78rem;" class="mono muted">
               <span id="np-pos">0:00</span>
               <span id="np-dur">0:00</span>
             </div>
           </div>
 
-          <div class="btn-row" style="margin-bottom: 14px;">
-            <button type="button" id="btn-prev" class="btn" data-focusable aria-label="Previous"><span data-icon="prev" data-icon-size="16"></span></button>
-            <button type="button" id="btn-play" class="btn btn-primary" data-focusable><span data-icon="play" data-icon-size="16"></span>Play</button>
-            <button type="button" id="btn-pause" class="btn" data-focusable><span data-icon="pause" data-icon-size="16"></span>Pause</button>
-            <button type="button" id="btn-stop" class="btn" data-focusable><span data-icon="stop" data-icon-size="16"></span>Stop</button>
-            <button type="button" id="btn-next" class="btn" data-focusable aria-label="Next"><span data-icon="next" data-icon-size="16"></span></button>
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <button type="button" id="btn-prev" class="btn btn-sm" data-focusable aria-label="Previous"><span data-icon="prev" data-icon-size="15"></span></button>
+            <button type="button" id="btn-play" class="btn btn-sm btn-primary" data-focusable><span data-icon="play" data-icon-size="14"></span>Play</button>
+            <button type="button" id="btn-pause" class="btn btn-sm" data-focusable><span data-icon="pause" data-icon-size="14"></span>Pause</button>
+            <button type="button" id="btn-stop" class="btn btn-sm" data-focusable><span data-icon="stop" data-icon-size="14"></span>Stop</button>
+            <button type="button" id="btn-next" class="btn btn-sm" data-focusable aria-label="Next"><span data-icon="next" data-icon-size="15"></span></button>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 14px;">
-            <button type="button" id="btn-mute" class="btn btn-sm" data-focusable><span data-icon="volume" data-icon-size="16"></span></button>
-            <button type="button" id="btn-vol-down" class="btn btn-sm" data-focusable><span data-icon="minus" data-icon-size="14"></span></button>
+          <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 10px;">
+            <button type="button" id="btn-mute" class="btn btn-sm" data-focusable><span data-icon="volume" data-icon-size="14"></span></button>
+            <button type="button" id="btn-vol-down" class="btn btn-sm" data-focusable><span data-icon="minus" data-icon-size="13"></span></button>
             <input type="range" id="vol-slider" class="range-input" min="0" max="100" value="30" data-focusable aria-label="Volume">
-            <button type="button" id="btn-vol-up" class="btn btn-sm" data-focusable><span data-icon="plus" data-icon-size="14"></span></button>
-            <span class="mono" id="vol-label" style="min-width: 46px; text-align: right;">30%</span>
+            <button type="button" id="btn-vol-up" class="btn btn-sm" data-focusable><span data-icon="plus" data-icon-size="13"></span></button>
+            <span class="mono" id="vol-label" style="min-width: 42px; text-align: right; font-size: 0.85rem;">30%</span>
           </div>
 
-          <div class="panel-header" style="margin: 0 -14px; border-top: 1px solid var(--border-main);">
-            <span>Cast Queue (<span id="queue-count">0</span>)</span>
-            <button type="button" id="btn-queue-clear" class="btn btn-sm" data-focusable>Clear</button>
-          </div>
-          <div class="queue-list" id="queue-list" style="margin-top: 10px;">
-            <div class="dim">Queue is empty. Cast from Library or URL.</div>
-          </div>
+          <details class="clean-details" style="margin-bottom: 0;" data-fold-id="now_queue">
+            <summary data-focusable>
+              <span>Cast Queue (<span id="queue-count">0</span>)</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px;">
+              <div class="queue-list" id="queue-list">
+                <div class="dim">Queue is empty. Cast from Library or URL.</div>
+              </div>
+              <div style="margin-top: 6px; text-align: right;">
+                <button type="button" id="btn-queue-clear" class="btn btn-sm" data-focusable>Clear Queue</button>
+              </div>
+            </div>
+          </details>
         </div>
-      </section>
+      </details>
 
-      <!-- PC Stats -->
-      <section class="panel col-5 dash-sys">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="cpu" data-icon-size="15"></span>Host PC Telemetry</span>
-          <span class="mono dim" id="sys-host">--</span>
-        </div>
+      <!-- PC Stats (collapsed by default for clean compact view) -->
+      <details class="panel col-5 dash-sys" data-fold-id="sys">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="cpu" data-icon-size="14"></span>Host PC Telemetry</span>
+          <span class="summary-right">
+            <span class="mono dim" id="sys-host">--</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
         <div class="panel-body">
           <div class="stat-grid">
             <div class="stat-box">
-              <div class="stat-label">CPU Usage</div>
+              <div class="stat-label">CPU</div>
               <div class="stat-value" id="sys-cpu">--%</div>
               <div class="bar-track"><div class="bar-fill" id="bar-cpu"></div></div>
             </div>
@@ -265,30 +304,33 @@
               <div class="stat-label">Memory</div>
               <div class="stat-value" id="sys-ram">--%</div>
               <div class="bar-track"><div class="bar-fill bar-fill-amber" id="bar-ram"></div></div>
-              <div class="mono dim" style="font-size: 0.74rem; margin-top: 4px;" id="sys-ram-sub">-- / -- GB</div>
+              <div class="mono dim" style="font-size: 0.72rem; margin-top: 4px;" id="sys-ram-sub">-- / -- GB</div>
             </div>
             <div class="stat-box">
               <div class="stat-label">Disk</div>
               <div class="stat-value" id="sys-disk">--%</div>
               <div class="bar-track"><div class="bar-fill bar-fill-green" id="bar-disk"></div></div>
-              <div class="mono dim" style="font-size: 0.74rem; margin-top: 4px;" id="sys-disk-sub">-- free</div>
+              <div class="mono dim" style="font-size: 0.72rem; margin-top: 4px;" id="sys-disk-sub">-- free</div>
             </div>
             <div class="stat-box">
               <div class="stat-label">Uptime</div>
               <div class="stat-value" id="sys-uptime">--</div>
-              <div class="mono dim" style="font-size: 0.74rem; margin-top: 4px;" id="sys-ip">--</div>
+              <div class="mono dim" style="font-size: 0.72rem; margin-top: 4px;" id="sys-ip">--</div>
             </div>
           </div>
         </div>
-      </section>
+      </details>
 
-      <!-- Network Devices -->
-      <section class="panel col-12 dash-net">
-        <div class="panel-header">
-          <span class="panel-title"><span data-icon="network" data-icon-size="15"></span>LAN Devices (ARP Table)</span>
-          <button type="button" id="net-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="14"></span>Rescan</button>
-        </div>
+      <!-- Network Devices (collapsed by default) -->
+      <details class="panel col-12 dash-net" data-fold-id="net">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="network" data-icon-size="14"></span>LAN Devices (ARP Table)</span>
+          <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+        </summary>
         <div class="panel-body">
+          <div style="margin-bottom: 8px; text-align: right;">
+            <button type="button" id="net-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="13"></span>Rescan</button>
+          </div>
           <div class="table-wrap">
             <table class="table">
               <thead>
@@ -305,7 +347,7 @@
             </table>
           </div>
         </div>
-      </section>
+      </details>
     </div>
   </main>
 

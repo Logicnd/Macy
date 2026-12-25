@@ -103,3 +103,24 @@ export function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+export function initCollapsibles(storagePrefix = 'macy_fold_') {
+  const nodes = document.querySelectorAll('details[data-fold-id]');
+  for (const el of nodes) {
+    const key = storagePrefix + el.getAttribute('data-fold-id');
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === '1') el.open = true;
+      else if (saved === '0') el.open = false;
+    } catch {
+      // ignore storage errors
+    }
+    el.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(key, el.open ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+    });
+  }
+}

@@ -1,5 +1,5 @@
 import { hydrateIcons, icon } from '/shared/icons.js';
-import { api, subscribeEvents, formatTime, showToast, escapeHtml, withTokenUrl } from '/shared/api.js';
+import { api, subscribeEvents, formatTime, showToast, escapeHtml, withTokenUrl, initCollapsibles } from '/shared/api.js';
 import { ensureUnlocked, lockSession } from '/shared/auth-gate.js';
 import { initTvNav } from '/shared/tv-nav.js';
 
@@ -542,6 +542,7 @@ function bindControls() {
 }
 
 async function boot() {
+  initCollapsibles('macy_dash_');
   updateClock();
   setInterval(updateClock, 1000);
   bindControls();

@@ -50,6 +50,7 @@ const PATHS = {
   smarttube: '<rect x="3" y="6" width="18" height="12" rx="1"/><polygon points="10 9.5 15.5 12 10 14.5 10 9.5" fill="currentColor" stroke="none"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="9" y1="3" x2="12" y2="6"/><line x1="15" y1="3" x2="12" y2="6"/>',
   prime: '<polygon points="5 6 14 11 5 16 5 6" fill="currentColor" stroke="none"/><path d="M4 18.5c4.5 2.2 10.5 2.2 15.5-.5"/><polyline points="17 17.5 20 17.8 18.5 20.3"/>',
   macy: '<rect x="3" y="4" width="18" height="13" rx="1"/><rect x="6" y="7" width="12" height="7" fill="currentColor" fill-opacity="0.2" stroke="none"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="17" x2="12" y2="20"/><rect x="10.5" y="9" width="3" height="3" fill="currentColor" stroke="none"/>',
+  chevron: '<polyline points="6 9 12 15 18 9"/>',
 };
 
 export function icon(name, size = 18, extraClass = '') {

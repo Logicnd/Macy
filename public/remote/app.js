@@ -1,7 +1,8 @@
 import { hydrateIcons } from '/shared/icons.js';
-import { api, setToken, getToken, subscribeEvents, showToast } from '/shared/api.js';
+import { api, setToken, getToken, subscribeEvents, showToast, initCollapsibles } from '/shared/api.js';
 
 hydrateIcons();
+initCollapsibles('macy_rem_');
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/remote/sw.js').catch(() => {});
