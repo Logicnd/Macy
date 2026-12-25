@@ -18,8 +18,9 @@ const SIM_APPS = [
 
 let sessionMode = 'test'; // 'test' | 'live'
 let simSubMode = 'replica'; // 'replica' | 'clone'
-let liveRate = 'stream';
+let liveRate = 'stream15';
 let liveTimer = null;
+let liveStatusTimer = null;
 let hudTimer = null;
 let volTimer = null;
 let notifyTimer = null;
@@ -219,9 +220,38 @@ function stopLiveTimer() {
     clearInterval(liveTimer);
     liveTimer = null;
   }
+  if (liveStatusTimer) {
+    clearInterval(liveStatusTimer);
+    liveStatusTimer = null;
+  }
   const img = document.getElementById('tv-live-img');
   if (img && img.src && img.src.includes('live.mjpeg')) {
     img.src = '';
+  }
+}
+
+function getStreamFps(rate) {
+  if (rate === 'stream30') return 30;
+  if (rate === 'stream15') return 15;
+  if (rate === 'stream5') return 5;
+  return null;
+}
+
+async function pollLiveStatus() {
+  if (sessionMode !== 'live' || !getStreamFps(liveRate)) return;
+  try {
+    const st = await api('/api/tv/live/status');
+    const coordHud = document.getElementById('tv-coord-hud');
+    const fpsStr = typeof st.actualFps === 'number' ? st.actualFps.toFixed(1) : '0.0';
+    if (st.mode === 'scrcpy-h264') {
+      coordHud.textContent = `H.264 ${fpsStr}fps | 1920x1080`;
+    } else if (st.mode === 'screencap-fallback') {
+      coordHud.textContent = `FALLBACK ${fpsStr}fps | 1920x1080`;
+    } else {
+      coordHud.textContent = `CONNECTING... | 1920x1080`;
+    }
+  } catch {
+    // ignore transient status poll error
   }
 }
 
@@ -237,10 +267,13 @@ function startLiveTimer() {
   if (sessionMode !== 'live') return;
   const img = document.getElementById('tv-live-img');
   const coordHud = document.getElementById('tv-coord-hud');
-  if (liveRate === 'stream') {
-    img.onerror = () => showHud('MJPEG stream error (check ADB)');
-    img.src = withTokenUrl(`/api/tv/live.mjpeg?fps=2&width=960&t=${Date.now()}`);
-    coordHud.textContent = 'LIVE MJPEG 2fps | 1920x1080';
+  const streamFps = getStreamFps(liveRate);
+  if (streamFps) {
+    img.onerror = () => showHud('Live stream error (check ADB)');
+    img.src = withTokenUrl(`/api/tv/live.mjpeg?fps=${streamFps}&width=960&t=${Date.now()}`);
+    coordHud.textContent = `H.264 ${streamFps}fps | 1920x1080`;
+    liveStatusTimer = setInterval(pollLiveStatus, 2000);
+    setTimeout(pollLiveStatus, 900);
     return;
   }
   grabLiveFrame();
@@ -268,7 +301,7 @@ function setSessionMode(mode) {
     document.getElementById('tv-sim-appview').classList.add('hidden');
     document.getElementById('tv-sim-overlay').classList.add('hidden');
     document.getElementById('tv-dimmer').style.opacity = '0';
-    logLine('SWITCH -> Live Session (MJPEG stream 2fps from 1920x1080 Macy TV).');
+    logLine('SWITCH -> Live Session (scrcpy H.264 -> MJPEG stream from 1920x1080 Macy TV).');
     startLiveTimer();
   } else {
     stopLiveTimer();
@@ -632,7 +665,7 @@ function bindEvents() {
   document.querySelectorAll('[data-live-rate]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const raw = btn.getAttribute('data-live-rate');
-      liveRate = raw === 'stream' ? 'stream' : Number(raw);
+      liveRate = raw.startsWith('stream') ? raw : Number(raw);
       document.querySelectorAll('[data-live-rate]').forEach((b) => b.classList.remove('btn-primary'));
       btn.classList.add('btn-primary');
       startLiveTimer();
