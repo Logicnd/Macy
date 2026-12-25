@@ -52,6 +52,10 @@ function renderTvState(state) {
 
   document.getElementById('mock-tag').classList.toggle('hidden', !state.mock);
   document.getElementById('tv-target').textContent = `${state.ip || '192.168.1.244'} | ${state.mac || ''}`;
+  const lanUrlEl = document.getElementById('lan-url-text');
+  if (lanUrlEl) {
+    lanUrlEl.textContent = state.networkUrls?.dashboard || `${window.location.origin}/`;
+  }
 
   const transportTag = document.getElementById('transport-tag');
   transportTag.textContent = state.transportState || 'STOPPED';
@@ -305,6 +309,37 @@ function bindControls() {
     }
   });
   document.getElementById('btn-lock').addEventListener('click', lockSession);
+
+  document.getElementById('btn-copy-url').addEventListener('click', async () => {
+    const url = document.getElementById('lan-url-text').textContent.trim();
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(`Copied ${url}`);
+    } catch {
+      showToast(`LAN URL: ${url}`);
+    }
+  });
+
+  // Deck quick TV strip (mobile-friendly mirrors of volume/mute/wake/off)
+  document.getElementById('deck-vol-down').addEventListener('click', () => {
+    api('/api/tv/volume-step', { method: 'POST', body: { direction: 'down' } })
+      .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+      .catch((e) => showToast(e.message));
+  });
+  document.getElementById('deck-vol-up').addEventListener('click', () => {
+    api('/api/tv/volume-step', { method: 'POST', body: { direction: 'up' } })
+      .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+      .catch((e) => showToast(e.message));
+  });
+  document.getElementById('deck-mute').addEventListener('click', () =>
+    api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('deck-wake').addEventListener('click', () =>
+    api('/api/tv/wake', { method: 'POST' }).then((r) => showToast(r.message || 'Wake sent.')).catch((e) => showToast(e.message))
+  );
+  document.getElementById('deck-power-off').addEventListener('click', () =>
+    api('/api/tv/power-off', { method: 'POST' }).then((r) => showToast(r.message || 'Power off requested.')).catch((e) => showToast(e.message))
+  );
 
   // ADB Deck controls
   document.getElementById('btn-adb-connect').addEventListener('click', async () => {

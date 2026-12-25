@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#202225">
   <title>MACY - Dashboard</title>
+  <link rel="manifest" href="/remote/manifest.json">
+  <link rel="icon" href="/remote/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/shared/theme.css">
 </head>
 <body>
@@ -34,7 +37,7 @@
   <main class="container">
     <div class="grid grid-dash">
       <!-- Command Bar -->
-      <section class="panel col-12">
+      <section class="panel col-12 dash-cmd">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="send" data-icon-size="15"></span>Command Console (Rules First + Optional Local Ollama)</span>
           <span class="mono dim" id="cmd-source">READY</span>
@@ -50,7 +53,7 @@
       </section>
 
       <!-- Clock -->
-      <section class="panel col-4">
+      <section class="panel col-4 dash-clock">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="clock" data-icon-size="15"></span>Local Clock</span>
           <span class="mono dim" id="clock-tz">LOCAL</span>
@@ -62,7 +65,7 @@
       </section>
 
       <!-- Weather -->
-      <section class="panel col-4">
+      <section class="panel col-4 dash-weather">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="sun" data-icon-size="15"></span>Weather (Open-Meteo)</span>
           <button type="button" id="weather-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="14"></span></button>
@@ -73,12 +76,18 @@
       </section>
 
       <!-- Quick Scenes & TV Control -->
-      <section class="panel col-4">
+      <section class="panel col-4 dash-tv">
         <div class="panel-header">
-          <span class="panel-title"><span data-icon="tv" data-icon-size="15"></span>TV Controls</span>
+          <span class="panel-title"><span data-icon="tv" data-icon-size="15"></span>TV Controls &amp; Network URL</span>
           <span class="mono dim" id="tv-target">192.168.1.244</span>
         </div>
         <div class="panel-body">
+          <div class="url-bar">
+            <span class="stat-label">LAN</span>
+            <span class="url-bar-code" id="lan-url-text">http://192.168.1.194:8765/</span>
+            <button type="button" id="btn-copy-url" class="btn btn-sm" data-focusable>Copy</button>
+            <a class="btn btn-sm btn-primary" href="/remote/" data-focusable>Remote</a>
+          </div>
           <div class="btn-row" style="margin-bottom: 10px;">
             <button type="button" id="btn-wake" class="btn btn-good" data-focusable><span data-icon="power" data-icon-size="16"></span>Wake TV</button>
             <button type="button" id="btn-discover" class="btn" data-focusable><span data-icon="search" data-icon-size="16"></span>Discover</button>
@@ -96,7 +105,7 @@
       </section>
 
       <!-- Full-Throttle ADB TV Deck -->
-      <section class="panel col-12">
+      <section class="panel col-12 dash-deck">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>Macy TV Link &amp; Full-Power Deck (ADB)</span>
           <span class="btn-row">
@@ -106,18 +115,25 @@
           </span>
         </div>
         <div class="panel-body">
-          <form id="adb-pair-form" class="btn-row" style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-main);">
-            <span class="stat-label" style="margin-right: 4px;">TV Pair PIN (Wireless Debugging):</span>
+          <div class="quick-tv-strip">
+            <button type="button" id="deck-vol-down" class="btn btn-sm" data-focusable><span data-icon="minus" data-icon-size="14"></span>Vol</button>
+            <button type="button" id="deck-mute" class="btn btn-sm" data-focusable><span data-icon="mute" data-icon-size="14"></span>Mute</button>
+            <button type="button" id="deck-vol-up" class="btn btn-sm" data-focusable><span data-icon="plus" data-icon-size="14"></span>Vol</button>
+            <button type="button" id="deck-wake" class="btn btn-sm btn-good" data-focusable><span data-icon="power" data-icon-size="14"></span>Wake</button>
+            <button type="button" id="deck-power-off" class="btn btn-sm btn-danger" data-focusable><span data-icon="power" data-icon-size="14"></span>Off</button>
+          </div>
+          <form id="adb-pair-form" class="pair-form-grid">
+            <span class="stat-label pair-label" style="margin-right: 4px;">TV Pair PIN (Wireless Debugging):</span>
             <input id="adb-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port (e.g. 37123)" style="width: 190px;" required data-focusable>
             <input id="adb-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit TV PIN" style="width: 160px;" required data-focusable>
-            <button type="submit" class="btn btn-sm btn-primary" data-focusable>Send Pair PIN</button>
-            <span class="mono dim" id="adb-pair-msg"></span>
+            <button type="submit" class="btn btn-sm btn-primary pair-submit" data-focusable>Send Pair PIN</button>
+            <span class="mono dim pair-msg" id="adb-pair-msg"></span>
           </form>
           <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
             <!-- D-Pad -->
             <div class="stat-box">
               <div class="stat-label" style="margin-bottom: 8px;">D-Pad &amp; Navigation</div>
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 240px;">
+              <div class="dpad-grid">
                 <button type="button" class="btn btn-sm" data-adb-key="back" data-focusable><span data-icon="back" data-icon-size="14"></span></button>
                 <button type="button" class="btn btn-sm" data-adb-key="up" data-focusable><span data-icon="arrowUp" data-icon-size="16"></span></button>
                 <button type="button" class="btn btn-sm" data-adb-key="home" data-focusable><span data-icon="home" data-icon-size="14"></span></button>
@@ -167,7 +183,7 @@
       </section>
 
       <!-- Now Playing & Queue -->
-      <section class="panel col-7">
+      <section class="panel col-7 dash-now">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="cast" data-icon-size="15"></span>Now Playing &amp; Transport</span>
           <span class="tag" id="transport-tag">STOPPED</span>
@@ -213,7 +229,7 @@
       </section>
 
       <!-- PC Stats -->
-      <section class="panel col-5">
+      <section class="panel col-5 dash-sys">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="cpu" data-icon-size="15"></span>Host PC Telemetry</span>
           <span class="mono dim" id="sys-host">--</span>
@@ -247,25 +263,27 @@
       </section>
 
       <!-- Network Devices -->
-      <section class="panel col-12">
+      <section class="panel col-12 dash-net">
         <div class="panel-header">
           <span class="panel-title"><span data-icon="network" data-icon-size="15"></span>LAN Devices (ARP Table)</span>
           <button type="button" id="net-refresh" class="btn btn-sm" data-focusable><span data-icon="refresh" data-icon-size="14"></span>Rescan</button>
         </div>
         <div class="panel-body">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>IP Address</th>
-                <th>MAC Address</th>
-                <th>Type</th>
-              </tr>
-            </thead>
-            <tbody id="net-body">
-              <tr><td colspan="4" class="muted">Scanning LAN ARP table...</td></tr>
-            </tbody>
-          </table>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>IP Address</th>
+                  <th>MAC Address</th>
+                  <th>Type</th>
+                </tr>
+              </thead>
+              <tbody id="net-body">
+                <tr><td colspan="4" class="muted">Scanning LAN ARP table...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
     </div>

@@ -119,6 +119,10 @@ export class TvController extends EventEmitter {
       lastError: this.lastError,
       capabilities: this.capabilities,
       adb: adbInfo,
+      networkUrls: {
+        dashboard: `http://${this.config.publicHost}:${this.config.port}/`,
+        remote: `http://${this.config.publicHost}:${this.config.port}/remote/`,
+      },
     };
   }
 
