@@ -222,50 +222,19 @@ export function createMacyServer(configOverrides = {}) {
         return serveFile(res, photos[idx].filePath, photos[idx].mimeType);
       }
 
-      // Health & events
+      // Health check (minimal non-sensitive info for LAN reachability)
       if (method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
           name: 'MACY',
           version: APP_VERSION,
           mockTv: config.mockTv,
-          tvName: config.tvName,
-          tvIp: config.tvIp,
-          tvMac: config.tvMac,
-          lanIp: config.publicHost,
-          port: config.port,
-          ollamaEnabled: config.ollamaEnabled,
-          ollamaModel: config.ollamaModel,
+          pinRequired: true,
           uptimeSec: Math.floor(process.uptime()),
         });
       }
 
-      if (method === 'GET' && pathname === '/api/events') {
-        res.writeHead(200, {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-        });
-        res.write(`event: tv_state\ndata: ${JSON.stringify(tv.getState())}\n\n`);
-        res.write(`event: queue\ndata: ${JSON.stringify(cast.getQueueState())}\n\n`);
-        sseClients.add(res);
-        const heartbeat = setInterval(() => {
-          try {
-            res.write(': ping\n\n');
-          } catch {
-            clearInterval(heartbeat);
-            sseClients.delete(res);
-          }
-        }, 20000);
-        if (typeof heartbeat.unref === 'function') heartbeat.unref();
-        req.on('close', () => {
-          clearInterval(heartbeat);
-          sseClients.delete(res);
-        });
-        return;
-      }
-
-      // Pairing / auth
+      // Pairing / auth status & PIN submit
       if (method === 'GET' && pathname === '/api/auth/status') {
         return sendJson(res, 200, pairing.getAuthStatus(req));
       }
@@ -276,51 +245,85 @@ export function createMacyServer(configOverrides = {}) {
         return sendJson(res, result.ok ? 200 : 401, result);
       }
 
-      if (method === 'POST' && pathname === '/api/auth/revoke') {
-        if (!requireAuth(req, res)) return;
-        const token = pairing.extractToken(req);
-        const revoked = token ? pairing.revokeToken(token) : false;
-        return sendJson(res, 200, { ok: revoked });
-      }
-
-      // Read-only telemetry endpoints (safe on same LAN for dashboard + screensaver)
-      if (method === 'GET' && pathname === '/api/tv/state') {
-        return sendJson(res, 200, tv.getState());
-      }
-      if (method === 'GET' && pathname === '/api/queue') {
-        return sendJson(res, 200, cast.getQueueState());
-      }
-      if (method === 'GET' && pathname === '/api/weather') {
-        const force = url.searchParams.get('force') === '1';
-        return sendJson(res, 200, await weather.getWeather({ force }));
-      }
-      if (method === 'GET' && pathname === '/api/system') {
-        return sendJson(res, 200, await systemStats.getStats());
-      }
-      if (method === 'GET' && pathname === '/api/network') {
-        const force = url.searchParams.get('force') === '1';
-        return sendJson(res, 200, { devices: await networkScan.scan({ force }) });
-      }
-      if (method === 'GET' && pathname === '/api/screensaver/photos') {
-        const photos = library.getScreensaverPhotos().map((p) => ({
-          id: p.id,
-          title: p.title,
-          url: p.url,
-        }));
-        return sendJson(res, 200, { config: automations.getScreensaverConfig(), photos });
-      }
-      if (method === 'GET' && pathname === '/api/library') {
-        const q = url.searchParams.get('q') || '';
-        const type = url.searchParams.get('type') || 'all';
-        return sendJson(res, 200, library.list({ q, type }));
-      }
-      if (method === 'GET' && pathname === '/api/automations') {
-        return sendJson(res, 200, automations.getAll());
-      }
-
-      // Mutating / control API routes require localhost OR paired LAN token
+      // All remaining /api/* endpoints (including SSE events, telemetry, and controls) require PIN auth
       if (pathname.startsWith('/api/')) {
         if (!requireAuth(req, res)) return;
+
+        if (method === 'GET' && pathname === '/api/events') {
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache',
+            Connection: 'keep-alive',
+          });
+          res.write(`event: tv_state\ndata: ${JSON.stringify(tv.getState())}\n\n`);
+          res.write(`event: queue\ndata: ${JSON.stringify(cast.getQueueState())}\n\n`);
+          sseClients.add(res);
+          const heartbeat = setInterval(() => {
+            try {
+              res.write(': ping\n\n');
+            } catch {
+              clearInterval(heartbeat);
+              sseClients.delete(res);
+            }
+          }, 20000);
+          if (typeof heartbeat.unref === 'function') heartbeat.unref();
+          req.on('close', () => {
+            clearInterval(heartbeat);
+            sseClients.delete(res);
+          });
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/api/auth/revoke') {
+          const token = pairing.extractToken(req);
+          const revoked = token ? pairing.revokeToken(token) : false;
+          return sendJson(res, 200, { ok: revoked });
+        }
+
+        if (method === 'POST' && pathname === '/api/auth/rotate-pin') {
+          const newPin = pairing.rotatePin();
+          return sendJson(res, 200, { ok: true, pin: newPin });
+        }
+
+        if (method === 'POST' && pathname === '/api/auth/revoke-all') {
+          const count = pairing.revokeAll();
+          return sendJson(res, 200, { ok: true, revokedCount: count });
+        }
+
+        // Read endpoints (now PIN-protected on LAN)
+        if (method === 'GET' && pathname === '/api/tv/state') {
+          return sendJson(res, 200, tv.getState());
+        }
+        if (method === 'GET' && pathname === '/api/queue') {
+          return sendJson(res, 200, cast.getQueueState());
+        }
+        if (method === 'GET' && pathname === '/api/weather') {
+          const force = url.searchParams.get('force') === '1';
+          return sendJson(res, 200, await weather.getWeather({ force }));
+        }
+        if (method === 'GET' && pathname === '/api/system') {
+          return sendJson(res, 200, await systemStats.getStats());
+        }
+        if (method === 'GET' && pathname === '/api/network') {
+          const force = url.searchParams.get('force') === '1';
+          return sendJson(res, 200, { devices: await networkScan.scan({ force }) });
+        }
+        if (method === 'GET' && pathname === '/api/screensaver/photos') {
+          const photos = library.getScreensaverPhotos().map((p) => ({
+            id: p.id,
+            title: p.title,
+            url: p.url,
+          }));
+          return sendJson(res, 200, { config: automations.getScreensaverConfig(), photos });
+        }
+        if (method === 'GET' && pathname === '/api/library') {
+          const q = url.searchParams.get('q') || '';
+          const type = url.searchParams.get('type') || 'all';
+          return sendJson(res, 200, library.list({ q, type }));
+        }
+        if (method === 'GET' && pathname === '/api/automations') {
+          return sendJson(res, 200, automations.getAll());
+        }
 
         if (method === 'POST' && pathname === '/api/tv/discover') {
           return sendJson(res, 200, await tv.discover());

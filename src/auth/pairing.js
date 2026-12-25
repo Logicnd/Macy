@@ -39,7 +39,12 @@ export class PairingService {
     return this.pin;
   }
 
-  pairWithPin(pin, deviceName = 'Phone Remote') {
+  rotatePin() {
+    this.pin = String(crypto.randomInt(100000, 999999));
+    return this.pin;
+  }
+
+  pairWithPin(pin, deviceName = 'LAN Session') {
     const provided = String(pin || '').trim();
     const a = Buffer.from(provided.padEnd(16, '\0'));
     const b = Buffer.from(this.pin.padEnd(16, '\0'));
@@ -51,7 +56,7 @@ export class PairingService {
     const record = {
       id: crypto.randomBytes(6).toString('hex'),
       token,
-      deviceName: String(deviceName || 'Phone Remote').slice(0, 48),
+      deviceName: String(deviceName || 'LAN Session').trim().slice(0, 48) || 'LAN Session',
       pairedAt: new Date().toISOString(),
     };
     this.tokens.push(record);
@@ -72,17 +77,33 @@ export class PairingService {
     return true;
   }
 
+  revokeAll() {
+    const count = this.tokens.length;
+    this.tokens = [];
+    this._save();
+    return count;
+  }
+
   hasValidToken(token) {
     if (!token || typeof token !== 'string') return false;
     return this.tokens.some((t) => t.token === token);
   }
 
   extractToken(req) {
-    const header = req.headers['x-macy-token'];
+    const header = req.headers?.['x-macy-token'];
     if (typeof header === 'string' && header.trim()) return header.trim();
-    const auth = req.headers.authorization;
+    const auth = req.headers?.authorization;
     if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
       return auth.slice(7).trim();
+    }
+    if (req.url) {
+      try {
+        const parsed = new URL(req.url, 'http://localhost');
+        const qToken = parsed.searchParams.get('token');
+        if (qToken && qToken.trim()) return qToken.trim();
+      } catch {
+        // ignore malformed url
+      }
     }
     return null;
   }
@@ -90,24 +111,20 @@ export class PairingService {
   getAuthStatus(req) {
     const ip = normalizeIp(req.socket?.remoteAddress || '');
     const isLocalhost = isLoopbackAddress(ip);
-    const isTvConsole = Boolean(this.config.tvIp) && ip === normalizeIp(this.config.tvIp);
     const isLan = isLanAddress(ip);
     const token = this.extractToken(req);
     const paired = this.hasValidToken(token);
     return {
-      ip,
       isLocalhost,
-      isTvConsole,
       isLan,
       paired,
-      authorized: isLocalhost || isTvConsole || (isLan && paired),
-      pin: isLocalhost || isTvConsole ? this.pin : null,
-      pairedDevices: this.tokens.map((t) => ({ id: t.id, deviceName: t.deviceName, pairedAt: t.pairedAt })),
+      authorized: isLocalhost || (isLan && paired),
+      pin: isLocalhost ? this.pin : null,
+      activeSessions: this.tokens.length,
     };
   }
 
   isAuthorized(req) {
-    const status = this.getAuthStatus(req);
-    return status.authorized;
+    return this.getAuthStatus(req).authorized;
   }
 }
