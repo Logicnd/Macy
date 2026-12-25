@@ -76,10 +76,14 @@ document.getElementById('r-prev').addEventListener('click', () => api('/api/queu
 document.getElementById('r-next').addEventListener('click', () => api('/api/queue/next', { method: 'POST' }).catch((e) => showToast(e.message)));
 document.getElementById('r-mute').addEventListener('click', () => api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message)));
 document.getElementById('r-vol-up').addEventListener('click', () => {
-  api('/api/tv/volume', { method: 'POST', body: { level: Math.min(100, (tvState?.volume || 0) + 5) } }).catch((e) => showToast(e.message));
+  api('/api/tv/volume-step', { method: 'POST', body: { direction: 'up' } })
+    .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+    .catch((e) => showToast(e.message));
 });
 document.getElementById('r-vol-down').addEventListener('click', () => {
-  api('/api/tv/volume', { method: 'POST', body: { level: Math.max(0, (tvState?.volume || 0) - 5) } }).catch((e) => showToast(e.message));
+  api('/api/tv/volume-step', { method: 'POST', body: { direction: 'down' } })
+    .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+    .catch((e) => showToast(e.message));
 });
 document.getElementById('r-vol-slider').addEventListener('change', (e) => {
   api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) => showToast(err.message));
@@ -146,6 +150,19 @@ document.getElementById('r-adb-connect').addEventListener('click', async () => {
   try {
     const r = await api('/api/tv/adb/connect', { method: 'POST' });
     showToast(r.message || r.status);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-adb-pair-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const port = Number(document.getElementById('r-pair-port').value);
+  const code = document.getElementById('r-pair-code').value.trim();
+  try {
+    const r = await api('/api/tv/adb/pair', { method: 'POST', body: { port, code } });
+    showToast(r.message || r.status);
+    if (r.ok) document.getElementById('r-pair-code').value = '';
   } catch (err) {
     showToast(err.message);
   }

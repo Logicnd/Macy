@@ -79,10 +79,15 @@
 
       <section class="panel">
         <div class="panel-header">
-          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>D-Pad, HDMI &amp; Apps (ADB)</span>
-          <button type="button" id="r-adb-connect" class="btn btn-sm">Connect ADB</button>
+          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>Connect TV, D-Pad, HDMI &amp; Apps</span>
+          <button type="button" id="r-adb-connect" class="btn btn-sm btn-good">Connect TV</button>
         </div>
         <div class="panel-body">
+          <form id="r-adb-pair-form" class="btn-row" style="margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-main);">
+            <input id="r-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port" style="width: 110px;" required>
+            <input id="r-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="TV PIN" style="flex: 1; min-width: 100px;" required>
+            <button type="submit" class="btn btn-primary btn-sm">Pair TV</button>
+          </form>
           <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 260px; margin: 0 auto 12px auto;">
             <button type="button" class="btn btn-sm" data-r-key="back"><span data-icon="back" data-icon-size="16"></span></button>
             <button type="button" class="btn btn-sm" data-r-key="up"><span data-icon="arrowUp" data-icon-size="18"></span></button>

@@ -308,13 +308,38 @@ function bindControls() {
 
   // ADB Deck controls
   document.getElementById('btn-adb-connect').addEventListener('click', async () => {
+    const msg = document.getElementById('adb-pair-msg');
+    msg.textContent = 'Connecting...';
     try {
       const r = await api('/api/tv/adb/connect', { method: 'POST' });
+      msg.textContent = r.message || r.status;
       showToast(r.message || r.status);
       const st = await api('/api/tv/adb/status');
       renderAdbState(st);
     } catch (e) {
+      msg.textContent = e.message;
       showToast(e.message);
+    }
+  });
+
+  document.getElementById('adb-pair-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const port = Number(document.getElementById('adb-pair-port').value);
+    const code = document.getElementById('adb-pair-code').value.trim();
+    const msg = document.getElementById('adb-pair-msg');
+    msg.textContent = 'Sending pair PIN to TV...';
+    try {
+      const r = await api('/api/tv/adb/pair', { method: 'POST', body: { port, code } });
+      msg.textContent = r.message || r.status;
+      showToast(r.message || r.status);
+      if (r.ok) {
+        document.getElementById('adb-pair-code').value = '';
+      }
+      const st = await api('/api/tv/adb/status');
+      renderAdbState(st);
+    } catch (err) {
+      msg.textContent = err.message;
+      showToast(err.message);
     }
   });
 
@@ -413,12 +438,14 @@ function bindControls() {
     api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message))
   );
   document.getElementById('btn-vol-up').addEventListener('click', () => {
-    const next = Math.min(100, (currentTvState?.volume || 0) + 5);
-    api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+    api('/api/tv/volume-step', { method: 'POST', body: { direction: 'up' } })
+      .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+      .catch((e) => showToast(e.message));
   });
   document.getElementById('btn-vol-down').addEventListener('click', () => {
-    const next = Math.max(0, (currentTvState?.volume || 0) - 5);
-    api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+    api('/api/tv/volume-step', { method: 'POST', body: { direction: 'down' } })
+      .then((r) => { if (!r.ok) showToast(r.message || 'Volume failed.'); })
+      .catch((e) => showToast(e.message));
   });
   document.getElementById('vol-slider').addEventListener('change', (e) => {
     api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) =>
