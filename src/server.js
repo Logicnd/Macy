@@ -342,6 +342,10 @@ export function createMacyServer(configOverrides = {}) {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.setVolume(body.level));
         }
+        if (method === 'POST' && pathname === '/api/tv/volume-step') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.volumeStep(body.direction));
+        }
         if (method === 'POST' && pathname === '/api/tv/mute') {
           const body = await readJsonBody(req);
           const muted = body.muted !== undefined ? Boolean(body.muted) : !tv.getState().muted;
@@ -365,6 +369,10 @@ export function createMacyServer(configOverrides = {}) {
         // ADB TV control routes
         if (method === 'POST' && pathname === '/api/tv/adb/connect') {
           return sendJson(res, 200, await tv.connectAdb());
+        }
+        if (method === 'POST' && pathname === '/api/tv/adb/pair') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.pairAdb(body.port, body.code));
         }
         if (method === 'GET' && pathname === '/api/tv/adb/status') {
           return sendJson(res, 200, await tv.getAdbStatus());
@@ -536,17 +544,24 @@ const isDirectRun =
 
 if (isDirectRun) {
   const macy = createMacyServer();
-  const { server, config, pairing } = macy;
+  const { server, config, pairing, tv } = macy;
   server.listen(config.port, config.host, () => {
-    const modeLabel = config.mockTv ? 'MOCK TV' : 'LIVE DLNA';
+    const modeLabel = config.mockTv ? 'MOCK TV' : 'LIVE ADB+DLNA';
     console.log('====================================================');
     console.log(`MACY v${APP_VERSION} [${modeLabel}]`);
     console.log(`Dashboard (local): http://127.0.0.1:${config.port}/`);
+    console.log(`Dashboard (LAN):   http://${config.publicHost}:${config.port}/`);
     console.log(`Phone Remote LAN:  http://${config.publicHost}:${config.port}/remote/`);
     console.log(`Target TV:         ${config.tvName} (${config.tvIp}, ${config.tvMac})`);
     console.log(`Pairing PIN:       ${pairing.getPin()}`);
     console.log(`Ollama fallback:   ${config.ollamaEnabled ? `${config.ollamaUrl} (${config.ollamaModel})` : 'disabled (rules only)'}`);
     console.log('====================================================');
+
+    if (!config.mockTv) {
+      tv.connectAdb()
+        .then((res) => console.log(`[ADB auto-connect] ${res.status}: ${res.message}`))
+        .catch(() => {});
+    }
   });
 
   const shutdown = async () => {

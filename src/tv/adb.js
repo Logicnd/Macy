@@ -20,6 +20,7 @@ export const ADB_KEYS = new Map([
   ['vol_down', 'KEYCODE_VOLUME_DOWN'],
   ['mute', 'KEYCODE_VOLUME_MUTE'],
   ['play_pause', 'KEYCODE_MEDIA_PLAY_PAUSE'],
+  ['media_stop', 'KEYCODE_MEDIA_STOP'],
   ['hdmi1', 'KEYCODE_TV_INPUT_HDMI_1'],
   ['hdmi2', 'KEYCODE_TV_INPUT_HDMI_2'],
   ['hdmi3', 'KEYCODE_TV_INPUT_HDMI_3'],
@@ -50,6 +51,18 @@ export function normalizeInputKey(input) {
   if (cleaned === 'hdmi3' || cleaned === '3') return 'hdmi3';
   if (cleaned === 'av' || cleaned === 'composite') return 'av';
   return null;
+}
+
+export function validatePairArgs(port, code) {
+  const numPort = Number(port);
+  if (!Number.isInteger(numPort) || numPort < 1 || numPort > 65535) {
+    return { ok: false, message: 'Pair port must be a valid number (1-65535).' };
+  }
+  const cleanCode = String(code || '').trim().replace(/\s+/g, '');
+  if (!/^\d{4,8}$/.test(cleanCode)) {
+    return { ok: false, message: 'Pair PIN must be 4 to 8 digits.' };
+  }
+  return { ok: true, port: numPort, code: cleanCode };
 }
 
 export function parseAdbDevices(output, target) {
@@ -93,9 +106,27 @@ export class AdbClient {
 
   async connect() {
     try {
+      const current = await this.getStatus({ includeDetails: true });
+      if (current.status === 'device') {
+        return {
+          ok: true,
+          status: 'device',
+          target: this.target,
+          foregroundApp: current.foregroundApp,
+          message: `ADB connected to ${this.target}.`,
+        };
+      }
+
+      // Clear stale unauthorized/offline session so the TV cleanly re-prompts
+      try {
+        await this._run(['disconnect', this.target], { timeout: 3000 });
+      } catch {
+        // ignore if not currently listed
+      }
+
       const { stdout, stderr } = await this._run(['connect', this.target]);
       const combined = `${stdout || ''} ${stderr || ''}`.trim();
-      const status = await this.getStatus();
+      const status = await this.getStatus({ includeDetails: true });
       if (status.status === 'device') {
         return {
           ok: true,
@@ -110,7 +141,8 @@ export class AdbClient {
           ok: false,
           status: 'unauthorized',
           target: this.target,
-          message: 'TV is waiting for approval. Check "Always allow from this computer" and press OK on Macy TV.',
+          message:
+            'Popup sent to Macy TV. Check "Always allow from this computer" and press OK on the TV remote, or use Wireless Debugging Pair PIN below.',
         };
       }
       return {
@@ -127,6 +159,42 @@ export class AdbClient {
         status: 'disconnected',
         target: this.target,
         message: `ADB error: ${err.message}`,
+      };
+    }
+  }
+
+  async pair(pairPort, pairCode) {
+    const valid = validatePairArgs(pairPort, pairCode);
+    if (!valid.ok) {
+      return { ok: false, status: this.lastStatus, message: valid.message };
+    }
+    const pairTarget = `${this.ip}:${valid.port}`;
+    try {
+      const { stdout, stderr } = await this._run(['pair', pairTarget, valid.code], { timeout: 10000 });
+      const combined = `${stdout || ''} ${stderr || ''}`.trim();
+      const conn = await this.connect();
+      if (conn.ok) {
+        return {
+          ...conn,
+          paired: true,
+          message: `Paired via ${pairTarget} and connected to ${this.target}.`,
+        };
+      }
+      return {
+        ok: false,
+        paired: /successfully paired/i.test(combined),
+        status: conn.status,
+        target: pairTarget,
+        message: combined || conn.message,
+      };
+    } catch (err) {
+      this.lastError = err.message;
+      return {
+        ok: false,
+        paired: false,
+        status: this.lastStatus,
+        target: pairTarget,
+        message: `ADB pair failed: ${err.message}`,
       };
     }
   }
@@ -265,6 +333,26 @@ export class AdbClient {
 
   async wake() {
     return this.sendKey('wakeup');
+  }
+
+  async volumeUp() {
+    return this.sendKey('vol_up');
+  }
+
+  async volumeDown() {
+    return this.sendKey('vol_down');
+  }
+
+  async muteToggle() {
+    return this.sendKey('mute');
+  }
+
+  async playPause() {
+    return this.sendKey('play_pause');
+  }
+
+  async stopMedia() {
+    return this.sendKey('media_stop');
   }
 
   async switchInput(input) {

@@ -5,6 +5,7 @@ import {
   ADB_APPS,
   sanitizeAdbText,
   normalizeInputKey,
+  validatePairArgs,
   parseAdbDevices,
   parseForegroundApp,
 } from '../src/tv/adb.js';
@@ -42,4 +43,21 @@ test('parses foreground app from dumpsys window output', () => {
     'com.google.android.youtube.tv/dev.cobalt.app.MainActivity'
   );
   assert.equal(parseForegroundApp('no focus line here'), null);
+});
+
+test('validates wireless debugging pair port and PIN', () => {
+  assert.deepEqual(validatePairArgs('37123', '482910'), {
+    ok: true,
+    port: 37123,
+    code: '482910',
+  });
+  assert.deepEqual(validatePairArgs(41234, '123 456'), {
+    ok: true,
+    port: 41234,
+    code: '123456',
+  });
+  assert.equal(validatePairArgs(0, '482910').ok, false);
+  assert.equal(validatePairArgs('abc', '482910').ok, false);
+  assert.equal(validatePairArgs(37123, '12').ok, false);
+  assert.equal(validatePairArgs(37123, 'abcdef').ok, false);
 });

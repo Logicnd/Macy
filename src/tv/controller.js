@@ -95,29 +95,40 @@ export class TvController extends EventEmitter {
 
   getState() {
     const base = this.mockTv ? this.mockTv.getState() : { ...this.realState };
+    const adbInfo = this.adb
+      ? {
+          target: this.adb.target,
+          status: this.adb.lastStatus,
+          connected: this.adb.lastStatus === 'device',
+          foregroundApp: this.adb.foregroundApp,
+          displayPower: this.adb.displayPower,
+        }
+      : {
+          target: `${this.config.tvIp}:5555`,
+          status: 'mock',
+          connected: true,
+          foregroundApp: 'com.macy.mock/Dashboard',
+          displayPower: 'ON',
+        };
     return {
       ...base,
+      online: Boolean(base.online || adbInfo.connected),
       activeDevice: this.activeDevice,
       discoveredCount: this.mockTv ? 1 : this.discoveredDevices.length,
       lastDiscoveryAt: this.lastDiscoveryAt,
       lastError: this.lastError,
       capabilities: this.capabilities,
-      adb: this.adb
-        ? {
-            target: this.adb.target,
-            status: this.adb.lastStatus,
-            connected: this.adb.lastStatus === 'device',
-            foregroundApp: this.adb.foregroundApp,
-            displayPower: this.adb.displayPower,
-          }
-        : {
-            target: `${this.config.tvIp}:5555`,
-            status: 'mock',
-            connected: true,
-            foregroundApp: 'com.macy.mock/Dashboard',
-            displayPower: 'ON',
-          },
+      adb: adbInfo,
     };
+  }
+
+  async pairAdb(port, code) {
+    if (!this.adb) {
+      return { ok: true, status: 'mock', paired: true, message: 'Mock TV ADB paired (simulated).' };
+    }
+    const res = await this.adb.pair(port, code);
+    this._emitState();
+    return res;
   }
 
   async connectAdb() {
@@ -302,10 +313,18 @@ export class TvController extends EventEmitter {
     if (this.mockTv) {
       return this.mockTv.wake();
     }
-    const result = await sendWakeOnLan(this.config.tvMac);
+    const wolResult = await sendWakeOnLan(this.config.tvMac);
+    let adbWoke = false;
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.wake().catch(() => ({ ok: false }));
+      adbWoke = Boolean(r.ok);
+    }
     return {
-      ...result,
-      message: `Wake-on-LAN magic packet sent to ${this.config.tvName} (${result.mac}).`,
+      ...wolResult,
+      adbWoke,
+      message: adbWoke
+        ? `Sent Wake-on-LAN + ADB wakeup to ${this.config.tvName}.`
+        : `Wake-on-LAN magic packet sent to ${this.config.tvName} (${wolResult.mac}).`,
     };
   }
 
@@ -363,6 +382,24 @@ export class TvController extends EventEmitter {
     if (this.mockTv) {
       return this.mockTv.cast(media);
     }
+    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+      const res = await this.adb.openUrl(media.url);
+      if (res.ok) {
+        this.realState.currentMedia = {
+          id: media.id || null,
+          title: media.title || media.url,
+          url: media.url,
+          mediaType: media.mediaType || 'video',
+          mimeType: media.mimeType || 'video/mp4',
+          subtitleUrl: null,
+        };
+        this.realState.transportState = 'PLAYING';
+        this.realState.online = true;
+        this.realState.power = 'on';
+        this._emitState();
+        return { ok: true, method: 'adb', message: `Opened "${media.title || media.url}" directly on Macy TV.`, state: this.getState() };
+      }
+    }
     const device = await this._ensureRealDevice();
     const didl = buildDidlLite({
       id: media.id || '0',
@@ -415,6 +452,12 @@ export class TvController extends EventEmitter {
 
   async play() {
     if (this.mockTv) return this.mockTv.play();
+    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+      const res = await this.adb.playPause();
+      this.realState.transportState = 'PLAYING';
+      this._emitState();
+      return { ...res, state: this.getState() };
+    }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Play', buildPlayPayload('1'));
     this.realState.transportState = 'PLAYING';
@@ -424,6 +467,12 @@ export class TvController extends EventEmitter {
 
   async pause() {
     if (this.mockTv) return this.mockTv.pause();
+    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+      const res = await this.adb.playPause();
+      this.realState.transportState = 'PAUSED_PLAYBACK';
+      this._emitState();
+      return { ...res, state: this.getState() };
+    }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Pause', buildPausePayload());
     this.realState.transportState = 'PAUSED_PLAYBACK';
@@ -433,12 +482,44 @@ export class TvController extends EventEmitter {
 
   async stop() {
     if (this.mockTv) return this.mockTv.stop();
+    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+      const res = await this.adb.stopMedia();
+      this.realState.transportState = 'STOPPED';
+      this.realState.positionSec = 0;
+      this._emitState();
+      return { ...res, state: this.getState() };
+    }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Stop', buildStopPayload());
     this.realState.transportState = 'STOPPED';
     this.realState.positionSec = 0;
     this._emitState();
     return { ok: true, state: this.getState() };
+  }
+
+  async volumeStep(direction = 'up') {
+    const isDown = String(direction || '').toLowerCase() === 'down';
+    if (this.mockTv) {
+      const cur = this.mockTv.volume || 0;
+      const next = isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5);
+      return this.mockTv.setVolume(next);
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const res = isDown ? await this.adb.volumeDown() : await this.adb.volumeUp();
+      return { ...res, direction: isDown ? 'down' : 'up', state: this.getState() };
+    }
+    if (this.activeDevice) {
+      const cur = this.realState.volume || 0;
+      const next = isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5);
+      return this.setVolume(next);
+    }
+    return {
+      ok: false,
+      supported: false,
+      fallback: true,
+      message: `Connect TV via ADB (${this.config.tvIp}:5555) first for hardware volume control.`,
+      state: this.getState(),
+    };
   }
 
   async seek(seconds) {
@@ -468,6 +549,12 @@ export class TvController extends EventEmitter {
 
   async setMute(muted) {
     if (this.mockTv) return this.mockTv.setMute(muted);
+    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+      const res = await this.adb.muteToggle();
+      this.realState.muted = !this.realState.muted;
+      this._emitState();
+      return { ...res, muted: this.realState.muted, state: this.getState() };
+    }
     const device = await this._ensureRealDevice();
     const flag = Boolean(muted);
     await sendSoapAction(
