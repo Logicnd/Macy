@@ -1,0 +1,361 @@
+import { hydrateIcons, icon } from '/shared/icons.js';
+import { api, subscribeEvents, formatTime, showToast, escapeHtml } from '/shared/api.js';
+import { initTvNav } from '/shared/tv-nav.js';
+
+hydrateIcons();
+
+let currentTvState = null;
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock-time').textContent = now.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  document.getElementById('clock-date').textContent = now.toLocaleDateString([], {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+  document.getElementById('clock-tz').textContent =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || 'LOCAL';
+}
+
+function renderTvState(state) {
+  currentTvState = state;
+  const tag = document.getElementById('tv-status-tag');
+  tag.textContent = state.online ? `TV: ONLINE` : 'TV: OFFLINE';
+  tag.className = `tag ${state.online ? 'tag-online' : 'tag-alert'}`;
+
+  document.getElementById('mock-tag').classList.toggle('hidden', !state.mock);
+  document.getElementById('tv-target').textContent = `${state.ip || '192.168.1.244'} | ${state.mac || ''}`;
+
+  const transportTag = document.getElementById('transport-tag');
+  transportTag.textContent = state.transportState || 'STOPPED';
+  transportTag.className = `tag ${state.transportState === 'PLAYING' ? 'tag-online' : ''}`;
+
+  const media = state.currentMedia;
+  document.getElementById('np-title').textContent = media ? media.title : 'Nothing playing';
+  document.getElementById('np-sub').textContent = media
+    ? `${media.mediaType || 'media'} | ${media.mimeType || ''}${media.subtitleUrl ? ' | SUB' : ''}`
+    : 'Idle';
+
+  const pos = Number(state.positionSec) || 0;
+  const dur = Number(state.durationSec) || 0;
+  document.getElementById('np-pos').textContent = formatTime(pos);
+  document.getElementById('np-dur').textContent = formatTime(dur);
+  const slider = document.getElementById('seek-slider');
+  slider.max = String(dur > 0 ? dur : 100);
+  if (document.activeElement !== slider) {
+    slider.value = String(dur > 0 ? Math.min(pos, dur) : 0);
+  }
+
+  const vol = Number(state.volume) || 0;
+  const volSlider = document.getElementById('vol-slider');
+  if (document.activeElement !== volSlider) volSlider.value = String(vol);
+  document.getElementById('vol-label').textContent = state.muted ? 'MUTE' : `${vol}%`;
+  document.getElementById('btn-mute').innerHTML = icon(state.muted ? 'mute' : 'volume', 16);
+}
+
+function renderQueue(queue) {
+  const items = queue?.items || [];
+  document.getElementById('queue-count').textContent = String(items.length);
+  const list = document.getElementById('queue-list');
+  if (items.length === 0) {
+    list.innerHTML = '<div class="dim">Queue is empty. Cast from Library or URL.</div>';
+    return;
+  }
+  list.innerHTML = items
+    .map(
+      (item, idx) => `
+      <div class="queue-item ${idx === queue.currentIndex ? 'current' : ''}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          <span class="mono dim">${idx + 1}.</span> ${escapeHtml(item.title)}
+        </span>
+        <span class="btn-row">
+          <button type="button" class="btn btn-sm" data-queue-play="${idx}" data-focusable>Play</button>
+          <button type="button" class="btn btn-sm" data-queue-del="${idx}" data-focusable>${icon('trash', 13)}</button>
+        </span>
+      </div>`
+    )
+    .join('');
+
+  list.querySelectorAll('[data-queue-play]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      api(`/api/queue/play/${btn.getAttribute('data-queue-play')}`, { method: 'POST' })
+        .catch((err) => showToast(err.message));
+    });
+  });
+  list.querySelectorAll('[data-queue-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      api(`/api/queue/${btn.getAttribute('data-queue-del')}`, { method: 'DELETE' })
+        .catch((err) => showToast(err.message));
+    });
+  });
+}
+
+async function loadWeather(force = false) {
+  const body = document.getElementById('weather-body');
+  try {
+    const w = await api(`/api/weather${force ? '?force=1' : ''}`);
+    if (w.offline || !w.current) {
+      body.innerHTML = `<div class="notice notice-warn">Weather offline (${escapeHtml(w.location)}): ${escapeHtml(w.error || 'No connection')}</div>`;
+      return;
+    }
+    const forecastHtml = (w.forecast || [])
+      .map(
+        (d) => `
+        <div class="forecast-cell">
+          <div class="dim mono">${escapeHtml(d.date.slice(5))}</div>
+          <div style="margin: 4px 0;">${icon(d.icon, 20)}</div>
+          <div class="mono"><strong>${d.highC}C</strong> / ${d.lowC}C</div>
+        </div>`
+      )
+      .join('');
+    body.innerHTML = `
+      <div class="weather-main">
+        <div style="color: var(--accent-amber);">${icon(w.current.icon, 48)}</div>
+        <div>
+          <div class="weather-temp">${w.current.temperatureC}C</div>
+          <div class="muted">${escapeHtml(w.location)} - ${escapeHtml(w.current.label)}</div>
+          <div class="mono dim" style="font-size: 0.8rem;">Feels ${w.current.feelsLikeC}C | Hum ${w.current.humidity}% | Wind ${w.current.windKph} km/h</div>
+        </div>
+      </div>
+      <div class="forecast-row">${forecastHtml}</div>`;
+  } catch (err) {
+    body.innerHTML = `<div class="notice notice-error">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function loadSystem() {
+  try {
+    const s = await api('/api/system');
+    document.getElementById('sys-host').textContent = s.hostname;
+    document.getElementById('sys-cpu').textContent = `${s.cpuPercent}%`;
+    document.getElementById('bar-cpu').style.width = `${s.cpuPercent}%`;
+    document.getElementById('sys-ram').textContent = `${s.memory.percent}%`;
+    document.getElementById('bar-ram').style.width = `${s.memory.percent}%`;
+    document.getElementById('sys-ram-sub').textContent = `${s.memory.usedGb} / ${s.memory.totalGb} GB`;
+    if (s.disk) {
+      document.getElementById('sys-disk').textContent = `${s.disk.percent}%`;
+      document.getElementById('bar-disk').style.width = `${s.disk.percent}%`;
+      document.getElementById('sys-disk-sub').textContent = `${s.disk.freeGb} GB free`;
+    } else {
+      document.getElementById('sys-disk').textContent = 'N/A';
+      document.getElementById('sys-disk-sub').textContent = 'unavailable';
+    }
+    const hrs = Math.floor(s.uptimeSec / 3600);
+    const mins = Math.floor((s.uptimeSec % 3600) / 60);
+    document.getElementById('sys-uptime').textContent = `${hrs}h ${mins}m`;
+    document.getElementById('sys-ip').textContent = s.lanIp;
+  } catch {
+    // ignore transient errors
+  }
+}
+
+async function loadNetwork(force = false) {
+  const tbody = document.getElementById('net-body');
+  try {
+    const { devices } = await api(`/api/network${force ? '?force=1' : ''}`);
+    if (!devices || devices.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="dim">No devices reported by ARP.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = devices
+      .map(
+        (d) => `
+        <tr>
+          <td><strong>${escapeHtml(d.label)}</strong>${d.isTv ? ' <span class="tag tag-online">TV</span>' : ''}${d.isHost ? ' <span class="tag tag-info">HOST</span>' : ''}</td>
+          <td class="mono">${escapeHtml(d.ip)}</td>
+          <td class="mono">${escapeHtml(d.mac)}</td>
+          <td class="mono dim">${escapeHtml(d.type)}</td>
+        </tr>`
+      )
+      .join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="dim">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function loadMeta() {
+  try {
+    const [health, auth] = await Promise.all([api('/api/health'), api('/api/auth/status')]);
+    document.getElementById('version-tag').textContent = health.version;
+    if (auth.pin) {
+      const pinTag = document.getElementById('pin-tag');
+      pinTag.textContent = `PAIR PIN: ${auth.pin}`;
+      pinTag.classList.remove('hidden');
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function showCommandReply(res) {
+  const box = document.getElementById('cmd-reply');
+  const sourceEl = document.getElementById('cmd-source');
+  sourceEl.textContent = `${res.source || 'rules'} -> ${res.intent || 'unknown'}`;
+  box.textContent = res.reply || (res.ok ? 'Done.' : 'Failed.');
+  box.className = `notice ${res.fallback ? 'notice-warn' : res.ok ? 'notice-ok' : 'notice-error'}`;
+  if (res.navigate && res.navigate !== '/') {
+    setTimeout(() => {
+      window.location.href = res.navigate;
+    }, 600);
+  }
+}
+
+document.getElementById('cmd-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('cmd-input');
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    const res = await api('/api/command', { method: 'POST', body: { text } });
+    showCommandReply(res);
+    input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+// Optional Web Speech API voice input
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const micBtn = document.getElementById('mic-btn');
+if (!SpeechRec) {
+  micBtn.disabled = true;
+  micBtn.title = 'Browser does not expose Web Speech API';
+} else {
+  micBtn.addEventListener('click', () => {
+    const rec = new SpeechRec();
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    micBtn.classList.add('btn-warn');
+    rec.onresult = async (ev) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript || '';
+      document.getElementById('cmd-input').value = transcript;
+      if (transcript) {
+        try {
+          const res = await api('/api/command', { method: 'POST', body: { text: transcript } });
+          showCommandReply(res);
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+    };
+    rec.onerror = () => showToast('Voice capture failed or cancelled.');
+    rec.onend = () => micBtn.classList.remove('btn-warn');
+    rec.start();
+  });
+}
+
+document.getElementById('btn-wake').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/wake', { method: 'POST' });
+    showToast(r.message || 'Wake packet sent.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('btn-discover').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/discover', { method: 'POST' });
+    showToast(r.ok ? `Found ${r.devices.length} renderer(s).` : r.message || 'No TV found.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('btn-power-off').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/power-off', { method: 'POST' });
+    showToast(r.message || 'Power off unsupported.');
+    const note = document.getElementById('tv-cap-note');
+    note.textContent = r.message || 'Power off unsupported.';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.querySelectorAll('[data-scene]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const id = btn.getAttribute('data-scene');
+    try {
+      const r = await api(`/api/automations/scenes/${id}/run`, { method: 'POST' });
+      showToast(`Scene "${r.scene?.name || id}" executed.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+});
+
+document.getElementById('btn-play').addEventListener('click', () =>
+  api('/api/tv/play', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-pause').addEventListener('click', () =>
+  api('/api/tv/pause', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-stop').addEventListener('click', () =>
+  api('/api/tv/stop', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-next').addEventListener('click', () =>
+  api('/api/queue/next', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-prev').addEventListener('click', () =>
+  api('/api/queue/prev', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-mute').addEventListener('click', () =>
+  api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message))
+);
+document.getElementById('btn-vol-up').addEventListener('click', () => {
+  const next = Math.min(100, (currentTvState?.volume || 0) + 5);
+  api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+});
+document.getElementById('btn-vol-down').addEventListener('click', () => {
+  const next = Math.max(0, (currentTvState?.volume || 0) - 5);
+  api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+});
+document.getElementById('vol-slider').addEventListener('change', (e) => {
+  api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) =>
+    showToast(err.message)
+  );
+});
+document.getElementById('seek-slider').addEventListener('change', (e) => {
+  api('/api/tv/seek', { method: 'POST', body: { seconds: Number(e.target.value) } }).catch((err) =>
+    showToast(err.message)
+  );
+});
+document.getElementById('btn-queue-clear').addEventListener('click', () =>
+  api('/api/queue/clear', { method: 'POST' }).catch((e) => showToast(e.message))
+);
+document.getElementById('weather-refresh').addEventListener('click', () => loadWeather(true));
+document.getElementById('net-refresh').addEventListener('click', () => loadNetwork(true));
+
+subscribeEvents({
+  tv_state: renderTvState,
+  queue: renderQueue,
+  navigate: (payload) => {
+    if (payload?.path && payload.path !== window.location.pathname) {
+      window.location.href = payload.path;
+    }
+  },
+});
+
+updateClock();
+setInterval(updateClock, 1000);
+loadMeta();
+loadWeather();
+loadSystem();
+loadNetwork();
+setInterval(loadSystem, 5000);
+setInterval(loadNetwork, 30000);
+api('/api/tv/state').then(renderTvState).catch(() => {});
+api('/api/queue').then(renderQueue).catch(() => {});
+
+initTvNav({
+  enableIdleScreensaver: true,
+  isPlaying: () => currentTvState?.transportState === 'PLAYING',
+});

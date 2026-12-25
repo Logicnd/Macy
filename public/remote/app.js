@@ -1,0 +1,146 @@
+import { hydrateIcons } from '/shared/icons.js';
+import { api, setToken, getToken, subscribeEvents, showToast } from '/shared/api.js';
+
+hydrateIcons();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/remote/sw.js').catch(() => {});
+}
+
+let tvState = null;
+
+function renderState(state) {
+  tvState = state;
+  const tag = document.getElementById('rem-status');
+  tag.textContent = state.online ? (state.mock ? 'MOCK ONLINE' : 'ONLINE') : 'OFFLINE';
+  tag.className = `tag ${state.online ? (state.mock ? 'tag-mock' : 'tag-online') : 'tag-alert'}`;
+  document.getElementById('rem-transport').textContent = state.transportState || 'STOPPED';
+  document.getElementById('rem-title').textContent = state.currentMedia?.title || 'Nothing playing';
+  document.getElementById('rem-vol-label').textContent = state.muted ? 'MUTE' : `${state.volume || 0}%`;
+  const slider = document.getElementById('r-vol-slider');
+  if (document.activeElement !== slider) slider.value = String(state.volume || 0);
+}
+
+async function checkAuth() {
+  try {
+    const status = await api('/api/auth/status');
+    const pairPanel = document.getElementById('pair-panel');
+    const appPanel = document.getElementById('remote-app');
+    if (status.authorized) {
+      pairPanel.classList.add('hidden');
+      appPanel.classList.remove('hidden');
+      const state = await api('/api/tv/state');
+      renderState(state);
+    } else {
+      pairPanel.classList.remove('hidden');
+      appPanel.classList.add('hidden');
+    }
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+document.getElementById('pair-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pin = document.getElementById('pin-input').value.trim();
+  const deviceName = document.getElementById('dev-name').value.trim() || 'Phone Remote';
+  const errBox = document.getElementById('pair-error');
+  errBox.classList.add('hidden');
+  try {
+    const res = await api('/api/auth/pair', { method: 'POST', body: { pin, deviceName } });
+    if (res.token) {
+      setToken(res.token);
+      showToast('Paired successfully.');
+      checkAuth();
+    }
+  } catch (err) {
+    errBox.textContent = err.message || 'Invalid PIN.';
+    errBox.classList.remove('hidden');
+  }
+});
+
+document.getElementById('r-unpair').addEventListener('click', async () => {
+  try {
+    if (getToken()) await api('/api/auth/revoke', { method: 'POST' });
+  } catch {
+    // ignore
+  }
+  setToken('');
+  checkAuth();
+});
+
+document.getElementById('r-play').addEventListener('click', () => api('/api/tv/play', { method: 'POST' }).catch((e) => showToast(e.message)));
+document.getElementById('r-pause').addEventListener('click', () => api('/api/tv/pause', { method: 'POST' }).catch((e) => showToast(e.message)));
+document.getElementById('r-stop').addEventListener('click', () => api('/api/tv/stop', { method: 'POST' }).catch((e) => showToast(e.message)));
+document.getElementById('r-prev').addEventListener('click', () => api('/api/queue/prev', { method: 'POST' }).catch((e) => showToast(e.message)));
+document.getElementById('r-next').addEventListener('click', () => api('/api/queue/next', { method: 'POST' }).catch((e) => showToast(e.message)));
+document.getElementById('r-mute').addEventListener('click', () => api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message)));
+document.getElementById('r-vol-up').addEventListener('click', () => {
+  api('/api/tv/volume', { method: 'POST', body: { level: Math.min(100, (tvState?.volume || 0) + 5) } }).catch((e) => showToast(e.message));
+});
+document.getElementById('r-vol-down').addEventListener('click', () => {
+  api('/api/tv/volume', { method: 'POST', body: { level: Math.max(0, (tvState?.volume || 0) - 5) } }).catch((e) => showToast(e.message));
+});
+document.getElementById('r-vol-slider').addEventListener('change', (e) => {
+  api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) => showToast(err.message));
+});
+document.getElementById('r-wake').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/wake', { method: 'POST' });
+    showToast(r.message || 'Wake sent.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+document.getElementById('r-power-off').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/power-off', { method: 'POST' });
+    showToast(r.message || 'Unsupported over DLNA.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.querySelectorAll('[data-scene]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    try {
+      const r = await api(`/api/automations/scenes/${btn.getAttribute('data-scene')}/run`, { method: 'POST' });
+      showToast(`Scene "${r.scene?.name}" executed.`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+});
+
+document.getElementById('r-cmd-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('r-cmd-input');
+  const box = document.getElementById('r-cmd-reply');
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    const r = await api('/api/command', { method: 'POST', body: { text } });
+    box.textContent = r.reply || 'Done.';
+    box.className = `notice ${r.fallback ? 'notice-warn' : r.ok ? 'notice-ok' : 'notice-error'}`;
+    input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-url-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('r-url-input');
+  const url = input.value.trim();
+  if (!url) return;
+  try {
+    await api('/api/cast/url', { method: 'POST', body: { url } });
+    showToast('Casting URL.');
+    input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+subscribeEvents({ tv_state: renderState });
+checkAuth();

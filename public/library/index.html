@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MACY - Media Library</title>
+  <link rel="stylesheet" href="/shared/theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-icon="tv" data-icon-size="18"></span>
+      <span>MACY</span>
+      <span class="version-tag" id="version-tag">0.1.0.0</span>
+    </div>
+    <nav class="nav-tabs" aria-label="Main navigation">
+      <a class="nav-tab" href="/" data-focusable><span data-icon="home" data-icon-size="15"></span>Dashboard</a>
+      <a class="nav-tab active" href="/library/" data-focusable><span data-icon="folder" data-icon-size="15"></span>Library</a>
+      <a class="nav-tab" href="/automations/" data-focusable><span data-icon="scene" data-icon-size="15"></span>Automations</a>
+      <a class="nav-tab" href="/remote/" data-focusable><span data-icon="remote" data-icon-size="15"></span>Remote</a>
+      <a class="nav-tab" href="/screensaver/" data-focusable><span data-icon="screen" data-icon-size="15"></span>Screensaver</a>
+    </nav>
+    <div class="status-strip">
+      <span class="tag" id="lib-count-tag">0 ITEMS</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid grid-dash">
+      <!-- Cast Direct URL -->
+      <section class="panel col-12">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="cast" data-icon-size="15"></span>Cast Direct URL</span>
+          <span class="mono dim">HTTP / HTTPS</span>
+        </div>
+        <div class="panel-body">
+          <form id="url-cast-form" class="btn-row">
+            <input id="url-input" class="input input-grow" type="url" data-focusable placeholder="https://example.com/video.mp4" required>
+            <input id="url-title" class="input" type="text" data-focusable placeholder="Optional title">
+            <select id="url-type" class="select" data-focusable>
+              <option value="video">Video</option>
+              <option value="audio">Audio</option>
+              <option value="image">Image</option>
+            </select>
+            <button type="submit" class="btn btn-primary" data-focusable><span data-icon="cast" data-icon-size="15"></span>Cast URL</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Search & Filters -->
+      <section class="panel col-12">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="folder" data-icon-size="15"></span>Local Media Index</span>
+          <span class="mono dim" id="lib-dirs">No MEDIA_DIRS configured</span>
+        </div>
+        <div class="panel-body">
+          <div class="btn-row" style="justify-content: space-between; margin-bottom: 12px;">
+            <div class="btn-row" style="flex: 1; min-width: 240px;">
+              <input id="search-input" class="input input-grow" type="search" data-focusable placeholder="Search indexed files...">
+              <button type="button" class="btn btn-sm btn-primary" data-type="all" data-focusable>All</button>
+              <button type="button" class="btn btn-sm" data-type="video" data-focusable>Video</button>
+              <button type="button" class="btn btn-sm" data-type="audio" data-focusable>Audio</button>
+              <button type="button" class="btn btn-sm" data-type="image" data-focusable>Image</button>
+            </div>
+            <button type="button" id="scan-btn" class="btn btn-good" data-focusable><span data-icon="refresh" data-icon-size="15"></span>Scan Folders</button>
+          </div>
+          <div id="lib-grid" class="media-grid">
+            <div class="notice">Loading library...</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/library/app.js"></script>
+</body>
+</html>

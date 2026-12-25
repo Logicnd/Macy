@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MACY - Automations</title>
+  <link rel="stylesheet" href="/shared/theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-icon="tv" data-icon-size="18"></span>
+      <span>MACY</span>
+      <span class="version-tag" id="version-tag">0.1.0.0</span>
+    </div>
+    <nav class="nav-tabs" aria-label="Main navigation">
+      <a class="nav-tab" href="/" data-focusable><span data-icon="home" data-icon-size="15"></span>Dashboard</a>
+      <a class="nav-tab" href="/library/" data-focusable><span data-icon="folder" data-icon-size="15"></span>Library</a>
+      <a class="nav-tab active" href="/automations/" data-focusable><span data-icon="scene" data-icon-size="15"></span>Automations</a>
+      <a class="nav-tab" href="/remote/" data-focusable><span data-icon="remote" data-icon-size="15"></span>Remote</a>
+      <a class="nav-tab" href="/screensaver/" data-focusable><span data-icon="screen" data-icon-size="15"></span>Screensaver</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="grid grid-dash">
+      <!-- Scenes -->
+      <section class="panel col-12">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="scene" data-icon-size="15"></span>Scenes</span>
+          <span class="mono dim">One-tap routines</span>
+        </div>
+        <div class="panel-body">
+          <div id="scenes-grid" class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));"></div>
+          <div id="scene-result" class="notice hidden" style="margin-top: 12px;"></div>
+        </div>
+      </section>
+
+      <!-- Schedules -->
+      <section class="panel col-7">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="clock" data-icon-size="15"></span>Schedules</span>
+          <span class="mono dim">24h Local Time</span>
+        </div>
+        <div class="panel-body">
+          <form id="schedule-form" class="btn-row" style="margin-bottom: 12px;">
+            <input id="sch-name" class="input" type="text" placeholder="Morning Wake" required data-focusable style="width: 150px;">
+            <input id="sch-time" class="input mono" type="time" required data-focusable value="07:30">
+            <select id="sch-type" class="select" data-focusable>
+              <option value="scene">Scene</option>
+              <option value="command">Command</option>
+            </select>
+            <input id="sch-target" class="input input-grow" type="text" placeholder="morning" required data-focusable>
+            <button type="submit" class="btn btn-primary" data-focusable><span data-icon="plus" data-icon-size="14"></span>Add</button>
+          </form>
+          <div id="schedules-list"></div>
+        </div>
+      </section>
+
+      <!-- Screensaver -->
+      <section class="panel col-5">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="screen" data-icon-size="15"></span>Idle Screensaver</span>
+          <a class="btn btn-sm" href="/screensaver/" data-focusable>Launch Now</a>
+        </div>
+        <div class="panel-body">
+          <form id="ss-form" style="display: flex; flex-direction: column; gap: 10px;">
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input id="ss-enabled" type="checkbox" data-focusable>
+              <span>Auto-launch screensaver when idle</span>
+            </label>
+            <label style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+              <span>Idle timeout (seconds)</span>
+              <input id="ss-idle" class="input mono" type="number" min="15" max="3600" style="width: 110px;" data-focusable>
+            </label>
+            <label style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+              <span>Photo interval (seconds)</span>
+              <input id="ss-slide" class="input mono" type="number" min="5" max="300" style="width: 110px;" data-focusable>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input id="ss-clock" type="checkbox" data-focusable>
+              <span>Show clock overlay</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input id="ss-weather" type="checkbox" data-focusable>
+              <span>Show weather readout</span>
+            </label>
+            <button type="submit" class="btn btn-good" data-focusable>Save Screensaver Settings</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/automations/app.js"></script>
+</body>
+</html>

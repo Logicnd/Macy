@@ -1,0 +1,18 @@
+{
+  "name": "MACY Remote",
+  "short_name": "MACY",
+  "description": "Local LAN remote control for Macy TV (TCL Smart TV Pro).",
+  "start_url": "/remote/",
+  "scope": "/remote/",
+  "display": "standalone",
+  "background_color": "#1a1b1e",
+  "theme_color": "#202225",
+  "icons": [
+    {
+      "src": "/remote/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

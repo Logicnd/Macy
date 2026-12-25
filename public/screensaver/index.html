@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MACY - Screensaver</title>
+  <link rel="stylesheet" href="/shared/theme.css">
+  <style>
+    body {
+      overflow: hidden;
+      background-color: #0e0f11;
+      cursor: pointer;
+    }
+    .ss-stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 40px;
+      background-color: #0e0f11;
+      background-position: center;
+      background-size: cover;
+      background-repeat: no-repeat;
+    }
+    .ss-card {
+      background-color: #141517;
+      border: 2px solid #383a40;
+      padding: 18px 26px;
+    }
+    .ss-clock {
+      font-family: var(--font-mono);
+      font-size: clamp(3.5rem, 8vw, 7rem);
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text-main);
+    }
+    .ss-date {
+      font-size: 1.4rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    .ss-hint {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      background-color: #141517;
+      border: 1px solid #383a40;
+      padding: 4px 10px;
+    }
+  </style>
+</head>
+<body>
+  <div id="ss-stage" class="ss-stage">
+    <div id="ss-clock-card" class="ss-card">
+      <div id="ss-time" class="ss-clock">--:--</div>
+      <div id="ss-date" class="ss-date">---</div>
+    </div>
+    <div id="ss-weather-card" class="ss-card hidden">
+      <div id="ss-weather-temp" class="mono" style="font-size: 2.6rem; font-weight: 700;">--C</div>
+      <div id="ss-weather-label" class="muted">--</div>
+    </div>
+  </div>
+  <div class="ss-hint">Press any key or click to return</div>
+
+  <script type="module" src="/screensaver/app.js"></script>
+</body>
+</html>

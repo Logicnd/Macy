@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#202225">
+  <title>MACY Remote</title>
+  <link rel="manifest" href="/remote/manifest.json">
+  <link rel="icon" href="/remote/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared/theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" data-icon="remote" data-icon-size="18"></span>
+      <span>MACY REMOTE</span>
+    </div>
+    <div class="status-strip">
+      <span class="tag" id="rem-status">OFFLINE</span>
+      <a class="nav-tab" href="/">Dashboard</a>
+    </div>
+  </header>
+
+  <main class="container" style="max-width: 560px;">
+    <!-- Pair Gate -->
+    <section id="pair-panel" class="panel hidden">
+      <div class="panel-header">
+        <span class="panel-title"><span data-icon="lock" data-icon-size="15"></span>Pair With Macy TV Host</span>
+      </div>
+      <div class="panel-body">
+        <p class="muted" style="margin-top: 0;">
+          Enter the 6-digit pairing PIN displayed on the server console or TV dashboard. Local LAN only, no accounts, no tracking.
+        </p>
+        <form id="pair-form" style="display: flex; flex-direction: column; gap: 10px;">
+          <input id="pin-input" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="6-digit PIN" required style="font-size: 1.5rem; text-align: center; letter-spacing: 0.2em;">
+          <input id="dev-name" class="input" type="text" placeholder="Device name (e.g. Phone)" value="Phone Remote">
+          <button type="submit" class="btn btn-primary">Pair Device</button>
+        </form>
+        <div id="pair-error" class="notice notice-error hidden" style="margin-top: 10px;"></div>
+      </div>
+    </section>
+
+    <!-- Remote Controls -->
+    <div id="remote-app" class="grid hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="tv" data-icon-size="15"></span>Now Playing</span>
+          <span class="tag" id="rem-transport">STOPPED</span>
+        </div>
+        <div class="panel-body">
+          <div id="rem-title" style="font-size: 1.15rem; font-weight: 700; margin-bottom: 10px;">Nothing playing</div>
+          <div class="btn-row" style="justify-content: space-between;">
+            <button type="button" id="r-prev" class="btn" style="flex:1;"><span data-icon="prev" data-icon-size="18"></span></button>
+            <button type="button" id="r-play" class="btn btn-primary" style="flex:1.2;"><span data-icon="play" data-icon-size="18"></span></button>
+            <button type="button" id="r-pause" class="btn" style="flex:1.2;"><span data-icon="pause" data-icon-size="18"></span></button>
+            <button type="button" id="r-stop" class="btn" style="flex:1;"><span data-icon="stop" data-icon-size="18"></span></button>
+            <button type="button" id="r-next" class="btn" style="flex:1;"><span data-icon="next" data-icon-size="18"></span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="volume" data-icon-size="15"></span>Volume &amp; Power</span>
+          <span class="mono" id="rem-vol-label">30%</span>
+        </div>
+        <div class="panel-body">
+          <input type="range" id="r-vol-slider" class="range-input" min="0" max="100" value="30" style="margin-bottom: 12px;">
+          <div class="btn-row" style="margin-bottom: 10px;">
+            <button type="button" id="r-vol-down" class="btn" style="flex:1;"><span data-icon="minus" data-icon-size="16"></span>5</button>
+            <button type="button" id="r-mute" class="btn" style="flex:1;"><span data-icon="mute" data-icon-size="16"></span>Mute</button>
+            <button type="button" id="r-vol-up" class="btn" style="flex:1;"><span data-icon="plus" data-icon-size="16"></span>5</button>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="r-wake" class="btn btn-good" style="flex:1;"><span data-icon="power" data-icon-size="16"></span>Wake TV</button>
+            <button type="button" id="r-power-off" class="btn btn-danger" style="flex:1;">Power Off</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="send" data-icon-size="15"></span>Command</span>
+        </div>
+        <div class="panel-body">
+          <form id="r-cmd-form" class="btn-row">
+            <input id="r-cmd-input" class="input input-grow" type="text" placeholder="volume 40, show weather, movie night">
+            <button type="submit" class="btn btn-primary"><span data-icon="send" data-icon-size="16"></span></button>
+          </form>
+          <div id="r-cmd-reply" class="notice hidden" style="margin-top: 8px;"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="scene" data-icon-size="15"></span>Scenes &amp; Cast URL</span>
+        </div>
+        <div class="panel-body">
+          <div class="btn-row" style="margin-bottom: 12px;">
+            <button type="button" class="btn btn-sm" data-scene="movie-night" style="flex:1;">Movie Night</button>
+            <button type="button" class="btn btn-sm" data-scene="morning" style="flex:1;">Morning</button>
+            <button type="button" class="btn btn-sm" data-scene="sleep" style="flex:1;">Sleep</button>
+          </div>
+          <form id="r-url-form" class="btn-row">
+            <input id="r-url-input" class="input input-grow" type="url" placeholder="https://example.com/video.mp4" required>
+            <button type="submit" class="btn btn-primary">Cast</button>
+          </form>
+        </div>
+      </section>
+
+      <div style="text-align: center;">
+        <button type="button" id="r-unpair" class="btn btn-sm">Unpair Device</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/remote/app.js"></script>
+</body>
+</html>
