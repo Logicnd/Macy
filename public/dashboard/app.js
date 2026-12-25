@@ -549,6 +549,20 @@ function bindControls() {
   document.getElementById('adb-type-enter').addEventListener('click', () => sendTvText(true));
 
   // Real TV Actions (Direct OS)
+  document.getElementById('tv-notify-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('tv-notify-msg');
+    const message = input.value.trim();
+    if (!message) return;
+    try {
+      const r = await api('/api/tv/notify', { method: 'POST', body: { title: 'MACY', message } });
+      showToast(r.detail || r.message || 'Popup sent.');
+      if (r.ok) input.value = '';
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
   document.getElementById('yt-search-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = document.getElementById('yt-search-input');
@@ -964,6 +978,9 @@ async function boot() {
 
   subscribeEvents({
     tv_state: renderTvState,
+    tv_notify: (payload) => {
+      if (payload?.message) showToast(`[${payload.title || 'MACY'}] ${payload.message}`);
+    },
     queue: renderQueue,
     navigate: (payload) => {
       if (payload?.path && payload.path !== window.location.pathname) {

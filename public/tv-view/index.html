@@ -63,9 +63,14 @@
             <div id="sim-app-detail" class="mono muted" style="font-size: clamp(0.7rem, 1.4vw, 0.95rem);">Ready</div>
           </div>
 
-          <!-- Live Screenshot Image (Live Session) -->
-          <img id="tv-live-img" class="tv-live-img hidden" alt="Live Macy TV screen">
+          <!-- Live Screenshot / MJPEG Stream (Live Session) -->
+          <img id="tv-live-img" class="tv-live-img touch-active hidden" alt="Live Macy TV screen" draggable="false">
           <div id="tv-tap-marker" class="tv-tap-marker hidden"></div>
+          <div id="tv-coord-hud" class="tv-coord-hud hidden">X: 0 Y: 0 | 1920x1080</div>
+          <div id="tv-notify-banner" class="tv-notify-banner hidden">
+            <div class="tv-notify-title" id="tv-notify-title">MACY</div>
+            <div class="tv-notify-msg" id="tv-notify-msg"></div>
+          </div>
 
           <!-- Simulated Power Off / Ambient Soft Sleep Overlay -->
           <div id="tv-sim-overlay" class="tv-sim-overlay hidden">
@@ -89,11 +94,11 @@
 
       <!-- Live Session Refresh Bar -->
       <div id="live-toolbar" class="toolbar-row hidden" style="margin-top: 10px; background: var(--bg-panel); border: 1px solid var(--border-main); padding: 7px 10px;">
-        <span class="mono muted" style="font-size: 0.8rem;">Tap TV screen to send real click (adb input tap)</span>
+        <span class="mono muted" style="font-size: 0.78rem;">Tap = click &middot; Drag = swipe (1920x1080)</span>
         <div class="btn-row">
+          <button type="button" class="btn btn-sm btn-primary" data-live-rate="stream">MJPEG Live</button>
           <button type="button" class="btn btn-sm" data-live-rate="1000">1s</button>
-          <button type="button" class="btn btn-sm btn-primary" data-live-rate="2000">2s</button>
-          <button type="button" class="btn btn-sm" data-live-rate="3000">3s</button>
+          <button type="button" class="btn btn-sm" data-live-rate="2000">2s</button>
           <button type="button" class="btn btn-sm" data-live-rate="0">Manual</button>
           <button type="button" id="btn-live-snap" class="btn btn-sm btn-good"><span data-icon="camera" data-icon-size="13"></span>Snap</button>
         </div>
@@ -151,6 +156,11 @@
                   <input id="v-yt-input" class="input input-grow" type="text" placeholder="Search YouTube / Type on TV...">
                   <button type="submit" class="btn btn-sm btn-danger">YT</button>
                   <button type="button" id="v-type-btn" class="btn btn-sm">Type</button>
+                </form>
+                <form id="v-notify-form" class="btn-row">
+                  <input id="v-notify-title" class="input" type="text" value="MACY" placeholder="Title" style="width: 90px;">
+                  <input id="v-notify-msg" class="input input-grow" type="text" placeholder="Send popup notification to TV...">
+                  <button type="submit" class="btn btn-sm btn-primary">Popup</button>
                 </form>
                 <div class="btn-row">
                   <button type="button" id="v-kill" class="btn btn-sm btn-warn">Kill App</button>

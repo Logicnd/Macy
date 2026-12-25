@@ -15,9 +15,10 @@ const SIM_APPS = [
 ];
 
 let sessionMode = 'test'; // 'test' | 'live'
-let liveRateMs = 2000;
+let liveRate = 'stream'; // 'stream' | number ms
 let liveTimer = null;
 let hudTimer = null;
+let notifyTimer = null;
 
 const sim = {
   power: 'on', // 'on' | 'off' | 'ambient'
@@ -42,6 +43,15 @@ function showHud(text) {
   hud.classList.remove('hidden');
   clearTimeout(hudTimer);
   hudTimer = setTimeout(() => hud.classList.add('hidden'), 1800);
+}
+
+function showTvNotifyBanner(title, message) {
+  const banner = document.getElementById('tv-notify-banner');
+  document.getElementById('tv-notify-title').textContent = title || 'MACY';
+  document.getElementById('tv-notify-msg').textContent = message || '';
+  banner.classList.remove('hidden');
+  clearTimeout(notifyTimer);
+  notifyTimer = setTimeout(() => banner.classList.add('hidden'), 4500);
 }
 
 function renderSim() {
@@ -109,13 +119,17 @@ function stopLiveTimer() {
     clearInterval(liveTimer);
     liveTimer = null;
   }
+  const img = document.getElementById('tv-live-img');
+  if (img && img.src && img.src.includes('live.mjpeg')) {
+    img.src = '';
+  }
 }
 
 function grabLiveFrame() {
   if (sessionMode !== 'live') return;
   const img = document.getElementById('tv-live-img');
   img.onerror = () => {
-    showHud('Live screenshot unavailable (check ADB)');
+    showHud('Live frame unavailable (check ADB)');
   };
   img.src = withTokenUrl(`/api/tv/screenshot?t=${Date.now()}`);
 }
@@ -123,9 +137,19 @@ function grabLiveFrame() {
 function startLiveTimer() {
   stopLiveTimer();
   if (sessionMode !== 'live') return;
+  const img = document.getElementById('tv-live-img');
+  const coordHud = document.getElementById('tv-coord-hud');
+  if (liveRate === 'stream') {
+    img.onerror = () => showHud('MJPEG stream error (check ADB)');
+    img.src = withTokenUrl(`/api/tv/live.mjpeg?fps=2&width=960&t=${Date.now()}`);
+    coordHud.textContent = 'LIVE MJPEG 2fps | 1920x1080';
+    return;
+  }
   grabLiveFrame();
-  if (liveRateMs > 0) {
-    liveTimer = setInterval(grabLiveFrame, liveRateMs);
+  const ms = Number(liveRate) || 0;
+  coordHud.textContent = ms > 0 ? `LIVE SNAP ${ms / 1000}s | 1920x1080` : 'MANUAL SNAP | 1920x1080';
+  if (ms > 0) {
+    liveTimer = setInterval(grabLiveFrame, ms);
   }
 }
 
@@ -138,6 +162,7 @@ function setSessionMode(mode) {
   document.getElementById('session-tag').className = `tag ${isLive ? 'tag-online' : 'tag-mock'}`;
   document.getElementById('tv-mode-label').textContent = isLive ? 'LIVE SESSION' : 'TEST SESSION';
   document.getElementById('live-toolbar').classList.toggle('hidden', !isLive);
+  document.getElementById('tv-coord-hud').classList.toggle('hidden', !isLive);
 
   document.getElementById('tv-live-img').classList.toggle('hidden', !isLive);
   if (isLive) {
@@ -145,7 +170,7 @@ function setSessionMode(mode) {
     document.getElementById('tv-sim-appview').classList.add('hidden');
     document.getElementById('tv-sim-overlay').classList.add('hidden');
     document.getElementById('tv-dimmer').style.opacity = '0';
-    logLine('SWITCH -> Live Session (pulling real screenshots from 192.168.1.244:5555). Tap screen to click.');
+    logLine('SWITCH -> Live Session (MJPEG stream 2fps from 1920x1080 TV). Tap=click, Drag=swipe.');
     startLiveTimer();
   } else {
     stopLiveTimer();
@@ -233,7 +258,7 @@ async function doKey(key) {
   }
   const r = await api('/api/tv/key', { method: 'POST', body: { key } }).catch((e) => ({ ok: false, message: e.message }));
   logLine(`${r.ok ? 'PASS' : 'FAIL'} [key ${key}] ${r.message || ''}`);
-  if (liveRateMs === 0) grabLiveFrame();
+  if (liveRate === 0) grabLiveFrame();
 }
 
 async function doApp(appId) {
@@ -428,9 +453,30 @@ function bindEvents() {
     doType(document.getElementById('v-yt-input').value);
   });
 
+  document.getElementById('v-notify-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('v-notify-title').value.trim() || 'MACY';
+    const msgInput = document.getElementById('v-notify-msg');
+    const message = msgInput.value.trim();
+    if (!message) return;
+    if (sessionMode === 'test') {
+      showTvNotifyBanner(title, message);
+      logLine(`PASS [POST /api/tv/notify] Previewed popup "${title}: ${message}" on virtual TV.`);
+      msgInput.value = '';
+      return;
+    }
+    const r = await api('/api/tv/notify', { method: 'POST', body: { title, message } }).catch((err) => ({ ok: false, message: err.message }));
+    logLine(`${r.ok ? 'PASS' : 'FAIL'} [notify] ${r.detail || r.message || ''}`);
+    if (r.ok) {
+      showTvNotifyBanner(title, message);
+      msgInput.value = '';
+    }
+  });
+
   document.querySelectorAll('[data-live-rate]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      liveRateMs = Number(btn.getAttribute('data-live-rate'));
+      const raw = btn.getAttribute('data-live-rate');
+      liveRate = raw === 'stream' ? 'stream' : Number(raw);
       document.querySelectorAll('[data-live-rate]').forEach((b) => b.classList.remove('btn-primary'));
       btn.classList.add('btn-primary');
       startLiveTimer();
@@ -438,20 +484,55 @@ function bindEvents() {
   });
   document.getElementById('btn-live-snap').addEventListener('click', grabLiveFrame);
 
-  // Tap-to-click on live TV screenshot
-  document.getElementById('tv-live-img').addEventListener('click', async (e) => {
+  // Precise live tracking: Coordinate HUD + Pointer Tap & Swipe gestures
+  const liveImg = document.getElementById('tv-live-img');
+  const coordHud = document.getElementById('tv-coord-hud');
+  let dragStart = null;
+
+  function toNorm(ev) {
+    const rect = liveImg.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+    const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height)));
+    return { nx, ny, px: Math.round(nx * 1920), py: Math.round(ny * 1080), clientX: ev.clientX, clientY: ev.clientY };
+  }
+
+  liveImg.addEventListener('pointermove', (e) => {
     if (sessionMode !== 'live') return;
-    const rect = e.target.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width;
-    const ny = (e.clientY - rect.top) / rect.height;
+    const p = toNorm(e);
+    coordHud.textContent = `X:${p.px} Y:${p.py} | 1920x1080`;
+  });
+
+  liveImg.addEventListener('pointerdown', (e) => {
+    if (sessionMode !== 'live') return;
+    dragStart = toNorm(e);
+  });
+
+  liveImg.addEventListener('pointerup', async (e) => {
+    if (sessionMode !== 'live' || !dragStart) return;
+    const end = toNorm(e);
+    const start = dragStart;
+    dragStart = null;
+
     const marker = document.getElementById('tv-tap-marker');
-    marker.style.left = `${nx * 100}%`;
-    marker.style.top = `${ny * 100}%`;
+    marker.style.left = `${end.nx * 100}%`;
+    marker.style.top = `${end.ny * 100}%`;
     marker.classList.remove('hidden');
     setTimeout(() => marker.classList.add('hidden'), 600);
-    const r = await api('/api/tv/tap', { method: 'POST', body: { x: nx, y: ny } }).catch((err) => ({ ok: false, message: err.message }));
-    logLine(`${r.ok ? 'PASS' : 'FAIL'} [tap ${nx.toFixed(2)},${ny.toFixed(2)}] ${r.message || ''}`);
-    if (r.ok) setTimeout(grabLiveFrame, 400);
+
+    const dist = Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY);
+    if (dist >= 16) {
+      const r = await api('/api/tv/swipe', {
+        method: 'POST',
+        body: { x1: start.nx, y1: start.ny, x2: end.nx, y2: end.ny, durationMs: 260 },
+      }).catch((err) => ({ ok: false, message: err.message }));
+      logLine(`${r.ok ? 'PASS' : 'FAIL'} [swipe] ${r.message || ''}`);
+      coordHud.textContent = `SWIPE (${start.px},${start.py})->(${end.px},${end.py})`;
+    } else {
+      const r = await api('/api/tv/tap', { method: 'POST', body: { x: end.nx, y: end.ny } }).catch((err) => ({ ok: false, message: err.message }));
+      logLine(`${r.ok ? 'PASS' : 'FAIL'} [tap] ${r.message || ''}`);
+      coordHud.textContent = `TAP (${end.px},${end.py})`;
+    }
+    if (liveRate === 0) setTimeout(grabLiveFrame, 400);
   });
 
   document.getElementById('btn-run-all-tests').addEventListener('click', runAllTests);
@@ -472,7 +553,12 @@ async function boot() {
   renderSim();
 
   await ensureUnlocked();
-  subscribeEvents({ tv_state: renderStatus });
+  subscribeEvents({
+    tv_state: renderStatus,
+    tv_notify: (payload) => {
+      if (payload?.message) showTvNotifyBanner(payload.title || 'MACY', payload.message);
+    },
+  });
   api('/api/tv/state').then(renderStatus).catch(() => {});
 }
 

@@ -985,6 +985,49 @@ body.stealth .stealth-blur:focus {
   z-index: 8;
 }
 
+.tv-coord-hud {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background-color: #141517;
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 3px 7px;
+  z-index: 9;
+  pointer-events: none;
+}
+
+.tv-notify-banner {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: 72%;
+  background-color: #141517;
+  border: 2px solid var(--accent-cyan);
+  padding: 7px 12px;
+  z-index: 10;
+  color: var(--text-main);
+}
+
+.tv-notify-title {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  text-transform: uppercase;
+}
+
+.tv-notify-msg {
+  font-size: 0.86rem;
+  margin-top: 2px;
+}
+
+.tv-live-img.touch-active {
+  touch-action: none;
+}
+
 .tv-sim-os {
   position: absolute;
   inset: 0;
