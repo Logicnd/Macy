@@ -1,0 +1,16 @@
+{
+  "name": "macy",
+  "version": "0.1.0",
+  "macyVersion": "0.1.0.0",
+  "description": "Local-first JARVIS dashboard, DLNA caster, media library, and phone remote for TCL Smart TV Pro.",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "start:mock": "node -e \"process.env.MOCK_TV='true'; import('./src/server.js')\"",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
