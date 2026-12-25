@@ -31,13 +31,14 @@ const STATIC_MIME = new Map([
 const FOLDER_ROUTES = new Map([
   ['/', 'dashboard/index.html'],
   ['/dashboard/', 'dashboard/index.html'],
+  ['/tv-view/', 'tv-view/index.html'],
   ['/library/', 'library/index.html'],
   ['/automations/', 'automations/index.html'],
   ['/remote/', 'remote/index.html'],
   ['/screensaver/', 'screensaver/index.html'],
 ]);
 
-const FOLDER_REDIRECTS = new Set(['/dashboard', '/library', '/automations', '/remote', '/screensaver']);
+const FOLDER_REDIRECTS = new Set(['/dashboard', '/tv-view', '/library', '/automations', '/remote', '/screensaver']);
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -459,6 +460,10 @@ export function createMacyServer(configOverrides = {}) {
         if (method === 'POST' && pathname === '/api/tv/macro') {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.runMacro(body.script ?? body.steps));
+        }
+        if (method === 'POST' && pathname === '/api/tv/tap') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.tapScreen(body.x, body.y));
         }
 
         // Queue

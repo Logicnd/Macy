@@ -15,6 +15,8 @@ import {
   parseProcMemInfo,
   parseLoadAvg,
   parseMacroSteps,
+  parseWmSize,
+  normalizedTapCoords,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -118,4 +120,13 @@ test('parses multi-step macro scripts safely and clamps waits', () => {
   assert.deepEqual(steps[4], { type: 'kill', value: '', raw: 'kill' });
   assert.deepEqual(steps[5], { type: 'softsleep', value: '', raw: 'softsleep' });
   assert.deepEqual(steps[6], { type: 'url', value: 'https://example.com', raw: 'url:https://example.com' });
+});
+
+test('parses wm size and normalizes tap coordinates', () => {
+  assert.deepEqual(parseWmSize('Physical size: 1920x1080'), { width: 1920, height: 1080 });
+  assert.deepEqual(parseWmSize('Physical size: 3840x2160\nOverride size: 1920x1080'), { width: 1920, height: 1080 });
+  assert.equal(parseWmSize('unexpected'), null);
+
+  assert.deepEqual(normalizedTapCoords(0.5, 0.5, 1920, 1080), { x: 960, y: 540 });
+  assert.deepEqual(normalizedTapCoords(-1, 2, 1920, 1080), { x: 0, y: 1079 });
 });

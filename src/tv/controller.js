@@ -343,6 +343,16 @@ export class TvController extends EventEmitter {
     return this.adb.screenshot();
   }
 
+  async tapScreen(nx, ny) {
+    if (this.mockTv) {
+      const x = Math.round(Math.max(0, Math.min(1, Number(nx) || 0)) * 1920);
+      const y = Math.round(Math.max(0, Math.min(1, Number(ny) || 0)) * 1080);
+      return { ok: true, method: 'mock', x, y, message: `Mock tap at (${x}, ${y}).` };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.tapNormalized(nx, ny);
+  }
+
   async setBrightness(level) {
     if (this.mockTv) {
       const clamped = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));

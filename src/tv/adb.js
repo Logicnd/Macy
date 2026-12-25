@@ -182,6 +182,26 @@ export function parseMacroSteps(script) {
   return steps;
 }
 
+export function parseWmSize(output) {
+  const text = String(output || '');
+  const override = text.match(/Override\s+size:\s*(\d+)x(\d+)/i);
+  const physical = text.match(/Physical\s+size:\s*(\d+)x(\d+)/i);
+  const match = override || physical;
+  if (!match) return null;
+  return { width: Number(match[1]), height: Number(match[2]) };
+}
+
+export function normalizedTapCoords(nx, ny, width = 1920, height = 1080) {
+  const cx = Math.max(0, Math.min(1, Number(nx) || 0));
+  const cy = Math.max(0, Math.min(1, Number(ny) || 0));
+  const w = Math.max(1, Math.round(Number(width) || 1920));
+  const h = Math.max(1, Math.round(Number(height) || 1080));
+  return {
+    x: Math.min(w - 1, Math.round(cx * w)),
+    y: Math.min(h - 1, Math.round(cy * h)),
+  };
+}
+
 const PROTECTED_PACKAGES = new Set([
   'com.google.android.tvlauncher',
   'com.google.android.apps.tv.launcherx',
@@ -712,5 +732,29 @@ export class AdbClient {
       return { ok: false, message: 'Screenshot returned empty output.' };
     }
     return { ok: true, buffer: stdout, mimeType: 'image/png' };
+  }
+
+  async tapNormalized(nx, ny) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    if (!this._screenSize) {
+      try {
+        const { stdout } = await this._run(['-s', this.target, 'shell', 'wm', 'size'], { timeout: 3500 });
+        this._screenSize = parseWmSize(stdout) || { width: 1920, height: 1080 };
+      } catch {
+        this._screenSize = { width: 1920, height: 1080 };
+      }
+    }
+    const { x, y } = normalizedTapCoords(nx, ny, this._screenSize.width, this._screenSize.height);
+    await this._run(['-s', this.target, 'shell', 'input', 'tap', String(x), String(y)], { timeout: 4000 });
+    return {
+      ok: true,
+      method: 'adb',
+      x,
+      y,
+      width: this._screenSize.width,
+      height: this._screenSize.height,
+      message: `Tapped Macy TV at (${x}, ${y}).`,
+    };
   }
 }
