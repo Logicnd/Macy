@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { needsTranscode } from './transcode.js';
 
@@ -82,11 +84,14 @@ export class CastService extends EventEmitter {
         derivedTitle = trimmed;
       }
     }
+    const base = this.getLanBaseUrl();
+    const proxiedUrl = `${base}/media/proxy?src=${encodeURIComponent(trimmed)}`;
     return {
       source: 'url',
       id: null,
       title: derivedTitle,
-      url: trimmed,
+      url: proxiedUrl,
+      upstreamUrl: trimmed,
       mediaType: guessed.mediaType,
       mimeType: guessed.mimeType,
       subtitleUrl: null,
@@ -220,7 +225,7 @@ export class CastService extends EventEmitter {
   }
 }
 
-export function streamFile(req, res, filePath, mimeType = 'application/octet-stream') {
+export function streamFile(req, res, filePath, mimeType = 'application/octet-stream', { pipeFn = null } = {}) {
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -230,6 +235,7 @@ export function streamFile(req, res, filePath, mimeType = 'application/octet-str
     return;
   }
 
+  const pipeOut = (source) => (typeof pipeFn === 'function' ? pipeFn(req, source, res) : source.pipe(res));
   const total = stat.size;
   const rangeHeader = req.headers.range;
   const baseHeaders = {
@@ -262,7 +268,7 @@ export function streamFile(req, res, filePath, mimeType = 'application/octet-str
       res.end();
       return;
     }
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    pipeOut(fs.createReadStream(filePath, { start, end }));
     return;
   }
 
@@ -274,5 +280,113 @@ export function streamFile(req, res, filePath, mimeType = 'application/octet-str
     res.end();
     return;
   }
-  fs.createReadStream(filePath).pipe(res);
+  pipeOut(fs.createReadStream(filePath));
+}
+
+function isBlockedProxyHost(hostname) {
+  const host = String(hostname || '').trim().toLowerCase();
+  if (!host) return true;
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') return true;
+  if (host === '0.0.0.0' || host.startsWith('169.254.')) return true;
+  return false;
+}
+
+export function streamProxiedUrl(req, res, targetUrl, { pipeFn = null, redirectDepth = 0 } = {}) {
+  if (redirectDepth > 4) {
+    res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Too many upstream redirects');
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(String(targetUrl || '').trim());
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Invalid proxy URL');
+    return;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Only http/https proxy URLs are supported');
+    return;
+  }
+
+  if (isBlockedProxyHost(parsed.hostname)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Proxy to loopback or link-local metadata host is forbidden');
+    return;
+  }
+
+  const client = parsed.protocol === 'https:' ? https : http;
+  const forwardHeaders = {
+    'User-Agent': 'MACY-StreamProxy/0.1.1',
+  };
+  if (req.headers.range) {
+    forwardHeaders.Range = req.headers.range;
+  }
+
+  const upstreamReq = client.request(
+    parsed,
+    {
+      method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+      headers: forwardHeaders,
+      timeout: 15000,
+    },
+    (upstreamRes) => {
+      const status = upstreamRes.statusCode || 502;
+      if ([301, 302, 303, 307, 308].includes(status) && upstreamRes.headers.location) {
+        upstreamRes.resume();
+        const nextUrl = new URL(upstreamRes.headers.location, parsed).toString();
+        streamProxiedUrl(req, res, nextUrl, { pipeFn, redirectDepth: redirectDepth + 1 });
+        return;
+      }
+
+      const headers = {
+        'Content-Type': upstreamRes.headers['content-type'] || guessMimeFromUrl(parsed.toString()).mimeType,
+        'Cache-Control': 'no-store',
+        'transferMode.dlna.org': 'Streaming',
+      };
+      if (upstreamRes.headers['content-length']) {
+        headers['Content-Length'] = upstreamRes.headers['content-length'];
+      }
+      if (upstreamRes.headers['content-range']) {
+        headers['Content-Range'] = upstreamRes.headers['content-range'];
+      }
+      if (upstreamRes.headers['accept-ranges']) {
+        headers['Accept-Ranges'] = upstreamRes.headers['accept-ranges'];
+      }
+
+      res.writeHead(status, headers);
+      if (req.method === 'HEAD') {
+        upstreamRes.resume();
+        res.end();
+        return;
+      }
+
+      if (typeof pipeFn === 'function') {
+        pipeFn(req, upstreamRes, res);
+      } else {
+        upstreamRes.pipe(res);
+      }
+    }
+  );
+
+  upstreamReq.on('timeout', () => {
+    upstreamReq.destroy(new Error('Upstream proxy timeout'));
+  });
+
+  upstreamReq.on('error', () => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    res.end('Upstream media stream unreachable');
+  });
+
+  req.on('close', () => {
+    if (!upstreamReq.destroyed) upstreamReq.destroy();
+  });
+
+  upstreamReq.end();
 }

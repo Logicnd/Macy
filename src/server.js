@@ -7,7 +7,7 @@ import { createStore } from './store.js';
 import { TvController } from './tv/controller.js';
 import { TvLiveStream } from './tv/live-stream.js';
 import { MediaLibrary, srtToVtt } from './media/library.js';
-import { CastService, streamFile } from './media/cast-service.js';
+import { CastService, streamFile, streamProxiedUrl } from './media/cast-service.js';
 import { streamTranscoded } from './media/transcode.js';
 import { executeCommand } from './commands/executor.js';
 import { WeatherService } from './services/weather.js';
@@ -16,6 +16,9 @@ import { NetworkScanService } from './services/network-scan.js';
 import { speakOnHost } from './services/tts.js';
 import { AutomationsEngine } from './automations/engine.js';
 import { PairingService, isLanAddress, normalizeIp } from './auth/pairing.js';
+import { TrafficShaperService } from './traffic/shaper.js';
+import { RouterQosAdapter } from './traffic/router-qos.js';
+import { TvProbeSidecar } from './traffic/probe.js';
 
 const STATIC_MIME = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -97,6 +100,13 @@ export function createMacyServer(configOverrides = {}) {
   const systemStats = new SystemStatsService(config);
   const networkScan = new NetworkScanService(config);
   const pairing = new PairingService(config, store);
+  const routerQos = new RouterQosAdapter(config);
+  const tvProbe = new TvProbeSidecar(config);
+  const traffic = new TrafficShaperService(config, store, { routerQos, probe: tvProbe });
+  tvProbe.setBitrateProvider(() => traffic.getCurrentBitrateKbps());
+  if (config.startProbe !== false) {
+    tvProbe.start();
+  }
 
   const sseClients = new Set();
   function broadcast(event, data) {
@@ -135,6 +145,8 @@ export function createMacyServer(configOverrides = {}) {
   tv.on('state', (state) => broadcast('tv_state', state));
   tv.on('notify', (payload) => broadcast('tv_notify', payload));
   cast.on('queue', (queue) => broadcast('queue', queue));
+  traffic.on('change', (state) => broadcast('traffic_state', state));
+  tvProbe.on('sample', () => broadcast('traffic_state', traffic.getStatus()));
 
   function requireAuth(req, res) {
     if (!isLanAddress(req.socket?.remoteAddress || '')) {
@@ -188,11 +200,13 @@ export function createMacyServer(configOverrides = {}) {
       }
 
       // Media streaming endpoints (unauthenticated on LAN so TV DLNA renderer can pull files)
+      const pipeShaped = (r, source, out) => traffic.pipeMediaStream(r, source, out);
+
       if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/stream/')) {
         const id = pathname.slice('/media/stream/'.length);
         const item = library.getById(id);
         if (!item) return sendText(res, 404, 'Media item not found');
-        return streamFile(req, res, item.path, item.mimeType);
+        return streamFile(req, res, item.path, item.mimeType, { pipeFn: pipeShaped });
       }
 
       if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/transcode/')) {
@@ -200,7 +214,13 @@ export function createMacyServer(configOverrides = {}) {
         const item = library.getById(id);
         if (!item) return sendText(res, 404, 'Media item not found');
         const startSec = Math.max(0, Number(url.searchParams.get('start')) || 0);
-        return streamTranscoded(req, res, item.path, { mediaType: item.mediaType, startSec });
+        return streamTranscoded(req, res, item.path, { mediaType: item.mediaType, startSec, pipeFn: pipeShaped });
+      }
+
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/media/proxy') {
+        const src = url.searchParams.get('src') || '';
+        if (!src) return sendText(res, 400, 'Missing src query parameter');
+        return streamProxiedUrl(req, res, src, { pipeFn: pipeShaped });
       }
 
       if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/subtitle/')) {
@@ -271,6 +291,7 @@ export function createMacyServer(configOverrides = {}) {
           });
           res.write(`event: tv_state\ndata: ${JSON.stringify(tv.getState())}\n\n`);
           res.write(`event: queue\ndata: ${JSON.stringify(cast.getQueueState())}\n\n`);
+          res.write(`event: traffic_state\ndata: ${JSON.stringify(traffic.getStatus())}\n\n`);
           sseClients.add(res);
           const heartbeat = setInterval(() => {
             try {
@@ -337,6 +358,28 @@ export function createMacyServer(configOverrides = {}) {
         }
         if (method === 'GET' && pathname === '/api/automations') {
           return sendJson(res, 200, automations.getAll());
+        }
+
+        // Traffic shaping / 1-button Lag Switch (Macy TV 192.168.1.244 / 4c:6b:b8:e6:2c:75 only)
+        if (method === 'GET' && pathname === '/api/traffic/status') {
+          return sendJson(res, 200, traffic.getStatus());
+        }
+        if (method === 'POST' && pathname === '/api/traffic/lag') {
+          const body = await readJsonBody(req);
+          try {
+            const status = await traffic.setLag({
+              enabled: Boolean(body.enabled),
+              preset: body.preset,
+              targetIp: body.targetIp,
+              targetMac: body.targetMac,
+              actorIp: clientIp || 'local',
+              reason: typeof body.reason === 'string' ? body.reason.slice(0, 160) : '',
+            });
+            return sendJson(res, 200, status);
+          } catch (err) {
+            const code = err.code === 'TARGET_FORBIDDEN' ? 403 : 400;
+            return sendJson(res, code, { ok: false, error: err.message });
+          }
         }
 
         if (method === 'POST' && pathname === '/api/tv/discover') {
@@ -633,6 +676,8 @@ export function createMacyServer(configOverrides = {}) {
     new Promise((resolve) => {
       automations.stopScheduler();
       liveStream.stop();
+      tvProbe.stop();
+      traffic.destroy().catch(() => {});
       tv.destroy();
       for (const client of sseClients) {
         try {
@@ -645,7 +690,7 @@ export function createMacyServer(configOverrides = {}) {
       server.close(() => resolve());
     });
 
-  return { server, config, tv, library, cast, pairing, automations, close };
+  return { server, config, tv, library, cast, pairing, automations, traffic, tvProbe, close };
 }
 
 const isDirectRun =

@@ -58,7 +58,7 @@ export function buildFfmpegArgs(inputPath, { mediaType = 'video', startSec = 0 }
   return args;
 }
 
-export function streamTranscoded(req, res, filePath, { mediaType = 'video', startSec = 0 } = {}) {
+export function streamTranscoded(req, res, filePath, { mediaType = 'video', startSec = 0, pipeFn = null } = {}) {
   if (!filePath || !fs.existsSync(filePath)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('File not found');
@@ -101,5 +101,9 @@ export function streamTranscoded(req, res, filePath, { mediaType = 'video', star
 
   req.on('close', killProc);
   res.on('close', killProc);
-  proc.stdout.pipe(res);
+  if (typeof pipeFn === 'function') {
+    pipeFn(req, proc.stdout, res);
+  } else {
+    proc.stdout.pipe(res);
+  }
 }
