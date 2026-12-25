@@ -405,6 +405,8 @@ export class TvController extends EventEmitter {
         model: 'TCL Smart TV Pro (Mock)',
         androidVersion: '12',
         uptime: 'up 1 hour',
+        memory: { totalMb: 2048, usedMb: 1120, freeMb: 928, percent: 55 },
+        loadAvg: '0.42 0.38 0.31',
         volume: this.mockTv.volume,
         brightness: 75,
         foregroundApp: 'com.macy.mock/Dashboard',
@@ -413,6 +415,23 @@ export class TvController extends EventEmitter {
     }
     if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
     return this.adb.getTvInfo();
+  }
+
+  async listPackages(opts = {}) {
+    if (this.mockTv) {
+      const pkgs = ['com.google.android.youtube.tv', 'com.netflix.ninja', 'com.spotify.tv.android'];
+      return { ok: true, method: 'mock', thirdPartyOnly: true, count: pkgs.length, packages: pkgs };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.listPackages(opts);
+  }
+
+  async runAdbShell(command) {
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', command, stdout: `[mock shell] ${command}\n`, stderr: '', durationMs: 2 };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.runShell(command);
   }
 
   async discover() {

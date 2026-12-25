@@ -440,6 +440,14 @@ export function createMacyServer(configOverrides = {}) {
         if (method === 'POST' && pathname === '/api/tv/reboot') {
           return sendJson(res, 200, await tv.rebootTv());
         }
+        if (method === 'GET' && pathname === '/api/tv/adb/packages') {
+          const all = url.searchParams.get('all') === '1';
+          return sendJson(res, 200, await tv.listPackages({ thirdPartyOnly: !all }));
+        }
+        if (method === 'POST' && pathname === '/api/tv/adb/shell') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.runAdbShell(body.command));
+        }
 
         // Queue
         if (method === 'POST' && pathname === '/api/queue') {

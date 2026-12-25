@@ -110,6 +110,40 @@ export function buildYoutubeSearchUrl(query) {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(String(query || '').trim())}`;
 }
 
+export function parsePackageList(stdout) {
+  return String(stdout || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('package:'))
+    .map((line) => line.slice('package:'.length).trim())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+export function parseProcMemInfo(stdout) {
+  const text = String(stdout || '');
+  const totalMatch = text.match(/MemTotal:\s+(\d+)\s*kB/i);
+  const availMatch = text.match(/MemAvailable:\s+(\d+)\s*kB/i) || text.match(/MemFree:\s+(\d+)\s*kB/i);
+  if (!totalMatch) return null;
+  const totalKb = Number(totalMatch[1]);
+  const freeKb = availMatch ? Number(availMatch[1]) : 0;
+  const usedKb = Math.max(0, totalKb - freeKb);
+  return {
+    totalMb: Math.round(totalKb / 1024),
+    usedMb: Math.round(usedKb / 1024),
+    freeMb: Math.round(freeKb / 1024),
+    percent: totalKb > 0 ? Math.round((usedKb / totalKb) * 100) : 0,
+  };
+}
+
+export function parseLoadAvg(stdout) {
+  const parts = String(stdout || '').trim().split(/\s+/);
+  if (parts.length < 3 || parts.slice(0, 3).some((p) => Number.isNaN(Number(p)))) {
+    return null;
+  }
+  return parts.slice(0, 3).join(' ');
+}
+
 const PROTECTED_PACKAGES = new Set([
   'com.google.android.tvlauncher',
   'com.google.android.apps.tv.launcherx',
@@ -505,10 +539,12 @@ export class AdbClient {
         return null;
       }
     };
-    const [model, androidVersion, uptime, vol, bright, st] = await Promise.all([
+    const [model, androidVersion, uptime, memRaw, loadRaw, vol, bright, st] = await Promise.all([
       safeProp(['getprop', 'ro.product.model']),
       safeProp(['getprop', 'ro.build.version.release']),
       safeProp(['uptime', '-p']),
+      safeProp(['cat', '/proc/meminfo']),
+      safeProp(['cat', '/proc/loadavg']),
       this.getVolume().catch(() => null),
       this.getBrightness().catch(() => null),
       this.getStatus({ includeDetails: true }),
@@ -520,11 +556,59 @@ export class AdbClient {
       model: model || 'Unknown',
       androidVersion: androidVersion || 'Unknown',
       uptime: uptime || 'Unknown',
+      memory: parseProcMemInfo(memRaw),
+      loadAvg: parseLoadAvg(loadRaw),
       volume: vol?.ok ? vol.percent : null,
       brightness: bright?.ok ? bright.percent : null,
       foregroundApp: st.foregroundApp,
       displayPower: st.displayPower,
     };
+  }
+
+  async listPackages({ thirdPartyOnly = true } = {}) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const args = ['-s', this.target, 'shell', 'pm', 'list', 'packages'];
+    if (thirdPartyOnly) args.push('-3');
+    try {
+      const { stdout } = await this._run(args, { timeout: 8000, maxBuffer: 512 * 1024 });
+      const packages = parsePackageList(stdout);
+      return { ok: true, method: 'adb', thirdPartyOnly, count: packages.length, packages };
+    } catch (e) {
+      return { ok: false, message: `pm list packages failed: ${e.message}` };
+    }
+  }
+
+  async runShell(command) {
+    const cmd = String(command || '').trim();
+    if (!cmd) return { ok: false, message: 'Shell command cannot be empty.' };
+    if (cmd.length > 512) return { ok: false, message: 'Shell command too long (max 512 chars).' };
+    const err = await this._requireConnected();
+    if (err) return err;
+    const started = Date.now();
+    try {
+      const { stdout, stderr } = await this._run(['-s', this.target, 'shell', cmd], {
+        timeout: 6000,
+        maxBuffer: 256 * 1024,
+      });
+      return {
+        ok: true,
+        method: 'adb',
+        command: cmd,
+        stdout: String(stdout || ''),
+        stderr: String(stderr || ''),
+        durationMs: Date.now() - started,
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        method: 'adb',
+        command: cmd,
+        stdout: String(e.stdout || ''),
+        stderr: String(e.stderr || e.message || ''),
+        durationMs: Date.now() - started,
+      };
+    }
   }
 
   async switchInput(input) {

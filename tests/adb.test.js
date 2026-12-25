@@ -11,6 +11,9 @@ import {
   extractPackageName,
   parseMediaVolume,
   buildYoutubeSearchUrl,
+  parsePackageList,
+  parseProcMemInfo,
+  parseLoadAvg,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -90,4 +93,16 @@ test('parses media volume, package name, and YouTube search URL', () => {
     buildYoutubeSearchUrl('lofi beats 24/7'),
     'https://www.youtube.com/results?search_query=lofi%20beats%2024%2F7'
   );
+});
+
+test('parses package list, /proc/meminfo, and /proc/loadavg', () => {
+  const pkgs = parsePackageList('package:com.netflix.ninja\r\npackage:com.google.android.youtube.tv\n\n');
+  assert.deepEqual(pkgs, ['com.google.android.youtube.tv', 'com.netflix.ninja']);
+
+  const mem = parseProcMemInfo('MemTotal:        2048000 kB\nMemFree:          204800 kB\nMemAvailable:    1024000 kB\n');
+  assert.deepEqual(mem, { totalMb: 2000, usedMb: 1000, freeMb: 1000, percent: 50 });
+  assert.equal(parseProcMemInfo('bad input'), null);
+
+  assert.equal(parseLoadAvg('0.42 0.38 0.31 1/312 1421'), '0.42 0.38 0.31');
+  assert.equal(parseLoadAvg('bad'), null);
 });
