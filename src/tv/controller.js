@@ -21,7 +21,7 @@ import {
   sendSoapAction,
 } from './dlna.js';
 import { MockTvRenderer } from './mock-tv.js';
-import { AdbClient, normalizeInputKey } from './adb.js';
+import { AdbClient, normalizeInputKey, parseMacroSteps } from './adb.js';
 import { CastV2Client } from './cast-v2.js';
 import { AtvRemoteClient, APP_LINKS } from './atv-remote.js';
 
@@ -432,6 +432,70 @@ export class TvController extends EventEmitter {
     }
     if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
     return this.adb.runShell(command);
+  }
+
+  async getLogcat(opts = {}) {
+    if (this.mockTv) {
+      const sample = '12-25 20:10:00.123  1000  1000 I MACY    : Mock logcat line ready\n12-25 20:10:01.004  1000  1000 D TvInput : HDMI1 idle';
+      return { ok: true, method: 'mock', count: 2, output: sample };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.getLogcat(opts);
+  }
+
+  async getTopProcesses(opts = {}) {
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', output: 'PID  CPU% MEM% NAME\n1021 12.1 18.4 com.google.android.tvlauncher\n1480  4.2  9.1 system_server' };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.getTopProcesses(opts);
+  }
+
+  async runMacro(scriptOrSteps) {
+    const steps = Array.isArray(scriptOrSteps) ? scriptOrSteps : parseMacroSteps(scriptOrSteps);
+    if (steps.length === 0) {
+      return { ok: false, steps: [], message: 'No valid macro steps found. Use e.g. vol:10; bright:15; softsleep' };
+    }
+    const results = [];
+    for (const step of steps) {
+      try {
+        if (step.type === 'wait') {
+          await new Promise((r) => setTimeout(r, step.value));
+          results.push({ step: step.raw, ok: true, detail: `Waited ${step.value}ms` });
+        } else if (step.type === 'key') {
+          const r = await this.sendKey(step.value);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || step.value });
+        } else if (step.type === 'app') {
+          const r = await this.launchApp(step.value);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || step.value });
+        } else if (step.type === 'url') {
+          const r = await this.openUrlOnTv(step.value);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || step.value });
+        } else if (step.type === 'type') {
+          const r = await this.typeText(step.value, false);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || step.value });
+        } else if (step.type === 'bright') {
+          const r = await this.setBrightness(step.value);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || `Brightness ${step.value}%` });
+        } else if (step.type === 'vol') {
+          const r = await this.setVolume(step.value);
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || `Volume ${step.value}%` });
+        } else if (step.type === 'kill') {
+          const r = await this.forceStopApp(step.value || '');
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || 'Kill app' });
+        } else if (step.type === 'softsleep') {
+          const r = await this.softSleep();
+          results.push({ step: step.raw, ok: Boolean(r.ok), detail: r.message || 'Soft sleep' });
+        }
+      } catch (err) {
+        results.push({ step: step.raw, ok: false, detail: err.message });
+      }
+    }
+    return {
+      ok: results.every((r) => r.ok),
+      steps: results,
+      message: `Ran ${results.length} macro step(s) (${results.filter((r) => r.ok).length} ok).`,
+    };
   }
 
   async discover() {

@@ -144,6 +144,44 @@ export function parseLoadAvg(stdout) {
   return parts.slice(0, 3).join(' ');
 }
 
+export function parseMacroSteps(script) {
+  const tokens = String(script || '')
+    .split(/[;\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const steps = [];
+  for (const raw of tokens) {
+    const colon = raw.indexOf(':');
+    const op = (colon >= 0 ? raw.slice(0, colon) : raw).trim().toLowerCase();
+    const arg = colon >= 0 ? raw.slice(colon + 1).trim() : '';
+
+    if (op === 'key' && arg) {
+      steps.push({ type: 'key', value: arg.toLowerCase(), raw });
+    } else if (op === 'wait' && arg) {
+      const ms = Math.max(50, Math.min(5000, Math.round(Number(arg) || 250)));
+      steps.push({ type: 'wait', value: ms, raw });
+    } else if (op === 'app' && arg) {
+      steps.push({ type: 'app', value: arg, raw });
+    } else if (op === 'url' && /^https?:\/\//i.test(arg)) {
+      steps.push({ type: 'url', value: arg, raw });
+    } else if (op === 'type' && arg) {
+      steps.push({ type: 'type', value: arg, raw });
+    } else if (op === 'bright' && arg !== '') {
+      const level = Math.max(0, Math.min(100, Math.round(Number(arg) || 0)));
+      steps.push({ type: 'bright', value: level, raw });
+    } else if (op === 'vol' && arg !== '') {
+      const level = Math.max(0, Math.min(100, Math.round(Number(arg) || 0)));
+      steps.push({ type: 'vol', value: level, raw });
+    } else if (op === 'kill') {
+      steps.push({ type: 'kill', value: arg, raw });
+    } else if (op === 'softsleep') {
+      steps.push({ type: 'softsleep', value: '', raw });
+    }
+  }
+  return steps;
+}
+
 const PROTECTED_PACKAGES = new Set([
   'com.google.android.tvlauncher',
   'com.google.android.apps.tv.launcherx',
@@ -608,6 +646,50 @@ export class AdbClient {
         stderr: String(e.stderr || e.message || ''),
         durationMs: Date.now() - started,
       };
+    }
+  }
+
+  async getLogcat({ lines = 80, filter = '' } = {}) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const count = Math.max(10, Math.min(300, Math.round(Number(lines) || 80)));
+    try {
+      const { stdout } = await this._run(['-s', this.target, 'shell', 'logcat', '-d', '-t', String(count)], {
+        timeout: 6000,
+        maxBuffer: 512 * 1024,
+      });
+      const needle = String(filter || '').trim().toLowerCase();
+      let list = String(stdout || '').split(/\r?\n/).filter(Boolean);
+      if (needle) {
+        list = list.filter((line) => line.toLowerCase().includes(needle));
+      }
+      return { ok: true, method: 'adb', count: list.length, output: list.join('\n') };
+    } catch (e) {
+      return { ok: false, message: `logcat failed: ${e.message}` };
+    }
+  }
+
+  async getTopProcesses({ limit = 12 } = {}) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const max = Math.max(5, Math.min(40, Math.round(Number(limit) || 12)));
+    try {
+      const { stdout } = await this._run(['-s', this.target, 'shell', 'top', '-b', '-n', '1', '-m', String(max)], {
+        timeout: 6000,
+        maxBuffer: 256 * 1024,
+      });
+      return { ok: true, method: 'adb', output: String(stdout || '').trim() };
+    } catch {
+      try {
+        const { stdout } = await this._run(['-s', this.target, 'shell', 'ps', '-A'], {
+          timeout: 6000,
+          maxBuffer: 256 * 1024,
+        });
+        const lines = String(stdout || '').split(/\r?\n/).slice(0, max + 1);
+        return { ok: true, method: 'adb', output: lines.join('\n').trim() };
+      } catch (e) {
+        return { ok: false, message: `top/ps failed: ${e.message}` };
+      }
     }
   }
 

@@ -448,6 +448,18 @@ export function createMacyServer(configOverrides = {}) {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.runAdbShell(body.command));
         }
+        if (method === 'GET' && pathname === '/api/tv/adb/logcat') {
+          const lines = Number(url.searchParams.get('lines')) || 80;
+          const filter = url.searchParams.get('filter') || '';
+          return sendJson(res, 200, await tv.getLogcat({ lines, filter }));
+        }
+        if (method === 'GET' && pathname === '/api/tv/adb/top') {
+          return sendJson(res, 200, await tv.getTopProcesses());
+        }
+        if (method === 'POST' && pathname === '/api/tv/macro') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.runMacro(body.script ?? body.steps));
+        }
 
         // Queue
         if (method === 'POST' && pathname === '/api/queue') {

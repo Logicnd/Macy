@@ -14,6 +14,7 @@ import {
   parsePackageList,
   parseProcMemInfo,
   parseLoadAvg,
+  parseMacroSteps,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -105,4 +106,16 @@ test('parses package list, /proc/meminfo, and /proc/loadavg', () => {
 
   assert.equal(parseLoadAvg('0.42 0.38 0.31 1/312 1421'), '0.42 0.38 0.31');
   assert.equal(parseLoadAvg('bad'), null);
+});
+
+test('parses multi-step macro scripts safely and clamps waits', () => {
+  const steps = parseMacroSteps('vol:15; bright:20\nwait:99999; key:home; badop:x; kill; softsleep; url:https://example.com');
+  assert.equal(steps.length, 7);
+  assert.deepEqual(steps[0], { type: 'vol', value: 15, raw: 'vol:15' });
+  assert.deepEqual(steps[1], { type: 'bright', value: 20, raw: 'bright:20' });
+  assert.deepEqual(steps[2], { type: 'wait', value: 5000, raw: 'wait:99999' });
+  assert.deepEqual(steps[3], { type: 'key', value: 'home', raw: 'key:home' });
+  assert.deepEqual(steps[4], { type: 'kill', value: '', raw: 'kill' });
+  assert.deepEqual(steps[5], { type: 'softsleep', value: '', raw: 'softsleep' });
+  assert.deepEqual(steps[6], { type: 'url', value: 'https://example.com', raw: 'url:https://example.com' });
 });
