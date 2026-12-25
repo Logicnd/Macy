@@ -21,13 +21,50 @@ import {
   sendSoapAction,
 } from './dlna.js';
 import { MockTvRenderer } from './mock-tv.js';
-import { AdbClient } from './adb.js';
+import { AdbClient, normalizeInputKey } from './adb.js';
+import { CastV2Client } from './cast-v2.js';
+import { AtvRemoteClient, APP_LINKS } from './atv-remote.js';
 
 export class TvController extends EventEmitter {
-  constructor(config) {
+  constructor(config, store = null) {
     super();
     this.config = config;
+    this.store = store;
     this.adb = config.mockTv ? null : new AdbClient({ ip: config.tvIp, port: 5555 });
+    this.castV2 = config.mockTv ? null : new CastV2Client({ ip: config.tvIp, port: 8009 });
+    this.atvRemote = config.mockTv
+      ? null
+      : new AtvRemoteClient({ ip: config.tvIp, store, name: 'MACY' });
+
+    if (this.castV2) {
+      this.castV2.on('status', (st) => {
+        if (st.connected) {
+          this.realState.volume = st.volume;
+          this.realState.muted = st.muted;
+          if (st.title) {
+            this.realState.currentMedia = {
+              id: null,
+              title: st.title,
+              url: '',
+              mediaType: 'video',
+              mimeType: 'video/mp4',
+              subtitleUrl: null,
+            };
+          }
+          if (st.playerState === 'PLAYING') this.realState.transportState = 'PLAYING';
+          else if (st.playerState === 'PAUSED') this.realState.transportState = 'PAUSED_PLAYBACK';
+          else if (st.playerState === 'IDLE') this.realState.transportState = 'STOPPED';
+          if (st.currentTime > 0) this.realState.positionSec = st.currentTime;
+          if (st.duration > 0) this.realState.durationSec = st.duration;
+        }
+        this._emitState();
+      });
+    }
+
+    if (this.atvRemote) {
+      this.atvRemote.on('status', () => this._emitState());
+    }
+
     this.mockTv = config.mockTv
       ? new MockTvRenderer({
           name: `${config.tvName} (Mock)`,
@@ -42,6 +79,7 @@ export class TvController extends EventEmitter {
     this.activeDevice = null;
     this.lastError = null;
     this.lastDiscoveryAt = null;
+    this._keepalive = null;
 
     this.realState = {
       name: config.tvName,
@@ -61,36 +99,52 @@ export class TvController extends EventEmitter {
     this.capabilities = {
       powerOn: {
         supported: true,
-        method: config.mockTv ? 'mock-wol' : 'wol',
-        reason: config.mockTv ? 'Simulated Wake-on-LAN in Mock TV mode.' : 'Uses UDP Wake-on-LAN magic packet.',
+        method: config.mockTv ? 'mock-wol' : 'wol+adb+atv-remote',
       },
       powerOff: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'adb-with-dlna-fallback',
-        reason: 'Uses ADB KEYCODE_SLEEP when connected to 192.168.1.244:5555; returns honest fallback if ADB is offline.',
+        method: config.mockTv ? 'mock' : 'adb->atv-remote',
       },
       inputSwitch: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'adb-with-dlna-fallback',
-        reason: 'Uses ADB KEYCODE_TV_INPUT_* when connected; returns honest fallback if ADB is offline.',
+        method: config.mockTv ? 'mock' : 'adb->atv-remote',
       },
       volume: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'dlna',
+        method: config.mockTv ? 'mock' : 'cast-v2->dlna->adb->atv-remote',
       },
       mute: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'dlna',
+        method: config.mockTv ? 'mock' : 'cast-v2->dlna->adb->atv-remote',
       },
       cast: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'dlna',
+        method: config.mockTv ? 'mock' : 'cast-v2->adb->atv-remote->dlna',
       },
       transport: {
         supported: true,
-        method: config.mockTv ? 'mock' : 'dlna',
+        method: config.mockTv ? 'mock' : 'cast-v2->adb->atv-remote->dlna',
       },
     };
+
+    if (!config.mockTv) {
+      this._startKeepalive();
+    }
+  }
+
+  _startKeepalive() {
+    this._keepalive = setInterval(() => {
+      if (this.adb && this.adb.lastStatus !== 'device' && this.adb.lastStatus !== 'unauthorized') {
+        this.adb.connect().catch(() => {});
+      }
+      if (this.castV2 && !this.castV2.connected) {
+        this.castV2.connect({ timeoutMs: 2500 }).catch(() => {});
+      }
+      if (this.atvRemote && this.atvRemote.cert && !this.atvRemote.connected && !this.atvRemote.pairing) {
+        this.atvRemote.connect().catch(() => {});
+      }
+    }, 30000);
+    if (typeof this._keepalive.unref === 'function') this._keepalive.unref();
   }
 
   getState() {
@@ -110,15 +164,35 @@ export class TvController extends EventEmitter {
           foregroundApp: 'com.macy.mock/Dashboard',
           displayPower: 'ON',
         };
+
+    const atvInfo = this.atvRemote
+      ? this.atvRemote.getStatus()
+      : { target: `${this.config.tvIp}:6466`, status: 'mock', connected: true, hasCert: true };
+
+    const castInfo = this.castV2
+      ? this.castV2.getStatus()
+      : { target: `${this.config.tvIp}:8009`, status: 'mock', connected: true };
+
+    const dlnaConnected = Boolean(this.activeDevice && this.realState.online);
+    const anyOnline = Boolean(
+      base.mock || adbInfo.connected || atvInfo.connected || castInfo.connected || dlnaConnected
+    );
+
     return {
       ...base,
-      online: Boolean(base.online || adbInfo.connected),
+      online: anyOnline,
       activeDevice: this.activeDevice,
       discoveredCount: this.mockTv ? 1 : this.discoveredDevices.length,
       lastDiscoveryAt: this.lastDiscoveryAt,
       lastError: this.lastError,
       capabilities: this.capabilities,
       adb: adbInfo,
+      transports: {
+        adb: adbInfo,
+        atvRemote: atvInfo,
+        castV2: castInfo,
+        dlna: { connected: dlnaConnected, activeDevice: this.activeDevice?.friendlyName || null },
+      },
       networkUrls: {
         dashboard: `http://${this.config.publicHost}:${this.config.port}/`,
         remote: `http://${this.config.publicHost}:${this.config.port}/remote/`,
@@ -126,20 +200,21 @@ export class TvController extends EventEmitter {
     };
   }
 
-  async pairAdb(port, code) {
-    if (!this.adb) {
-      return { ok: true, status: 'mock', paired: true, message: 'Mock TV ADB paired (simulated).' };
-    }
-    const res = await this.adb.pair(port, code);
+  _emitState() {
+    this.emit('state', this.getState());
+  }
+
+  // --- ADB ---
+  async connectAdb() {
+    if (!this.adb) return { ok: true, status: 'mock', message: 'Mock TV ADB connected.' };
+    const res = await this.adb.connect();
     this._emitState();
     return res;
   }
 
-  async connectAdb() {
-    if (!this.adb) {
-      return { ok: true, status: 'mock', message: 'Mock TV ADB connected (simulated).' };
-    }
-    const res = await this.adb.connect();
+  async pairAdb(port, code) {
+    if (!this.adb) return { ok: true, status: 'mock', paired: true, message: 'Mock TV ADB paired.' };
+    const res = await this.adb.pair(port, code);
     this._emitState();
     return res;
   }
@@ -159,45 +234,113 @@ export class TvController extends EventEmitter {
     return st;
   }
 
-  async sendKey(key) {
-    if (!this.adb) {
-      return { ok: true, method: 'mock', key, message: `Mock key "${key}" sent.` };
-    }
-    return this.adb.sendKey(key);
-  }
-
-  async typeText(text, submit = false) {
-    if (!this.adb) {
-      return { ok: true, method: 'mock', text, submit, message: `Mock typed "${text}".` };
-    }
-    return this.adb.typeText(text, { submit });
-  }
-
-  async launchApp(app) {
-    if (!this.adb) {
-      return { ok: true, method: 'mock', app, message: `Mock launched "${app}".` };
-    }
-    const res = await this.adb.launchApp(app);
-    if (res.ok) await this.getAdbStatus();
+  // --- Android TV Remote v2 (6466 / 6467) ---
+  async startAtvPairing() {
+    if (!this.atvRemote) return { ok: true, pairing: false, message: 'Mock TV Remote v2 ready.' };
+    const res = await this.atvRemote.startPairing();
+    this._emitState();
     return res;
   }
 
-  async openUrlOnTv(url) {
-    if (!this.adb) {
-      return { ok: true, method: 'mock', url, message: `Mock opened ${url}.` };
+  async submitAtvPairCode(code) {
+    if (!this.atvRemote) return { ok: true, connected: true, message: 'Mock TV Remote v2 paired.' };
+    const res = await this.atvRemote.sendPairCode(code);
+    this._emitState();
+    return res;
+  }
+
+  async connectAtvIfPaired() {
+    if (!this.atvRemote || !this.atvRemote.cert) return { ok: false, status: 'unpaired' };
+    const res = await this.atvRemote.connect();
+    this._emitState();
+    return res;
+  }
+
+  // --- Google Cast v2 (8009) ---
+  async connectCast() {
+    if (!this.castV2) return { ok: true, status: 'mock', connected: true, message: 'Mock Cast connected.' };
+    const res = await this.castV2.connect();
+    this._emitState();
+    return res;
+  }
+
+  // --- Unified Failover Actions ---
+  async sendKey(key) {
+    if (this.mockTv) return { ok: true, method: 'mock', key, message: `Mock key "${key}" sent.` };
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.sendKey(key);
+      if (r.ok) return r;
     }
-    return this.adb.openUrl(url);
+    if (this.atvRemote && this.atvRemote.connected) {
+      const r = this.atvRemote.sendKey(key);
+      if (r.ok) return r;
+    }
+    return {
+      ok: false,
+      supported: false,
+      fallback: true,
+      message: 'No control link connected (pair Android TV Remote v2 or approve ADB first).',
+    };
+  }
+
+  async typeText(text, submit = false) {
+    if (this.mockTv) return { ok: true, method: 'mock', text, submit, message: `Mock typed "${text}".` };
+    if (this.adb && this.adb.lastStatus === 'device') {
+      return this.adb.typeText(text, { submit });
+    }
+    return {
+      ok: false,
+      supported: false,
+      fallback: true,
+      message: 'Text typing requires ADB connected on 192.168.1.244:5555.',
+    };
+  }
+
+  async launchApp(app) {
+    if (this.mockTv) return { ok: true, method: 'mock', app, message: `Mock launched "${app}".` };
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.launchApp(app);
+      if (r.ok) {
+        await this.getAdbStatus();
+        return r;
+      }
+    }
+    if (this.atvRemote && this.atvRemote.connected) {
+      const link = APP_LINKS.get(String(app || '').toLowerCase());
+      if (link) {
+        const r = this.atvRemote.launchAppUrl(link);
+        if (r.ok) return r;
+      }
+    }
+    return {
+      ok: false,
+      supported: false,
+      fallback: true,
+      message: 'Connect ADB or pair Android TV Remote v2 to launch apps.',
+    };
+  }
+
+  async openUrlOnTv(url) {
+    if (this.mockTv) return { ok: true, method: 'mock', url, message: `Mock opened ${url}.` };
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.openUrl(url);
+      if (r.ok) return r;
+    }
+    if (this.atvRemote && this.atvRemote.connected) {
+      const r = this.atvRemote.launchAppUrl(url);
+      if (r.ok) return r;
+    }
+    return {
+      ok: false,
+      supported: false,
+      fallback: true,
+      message: 'Connect ADB or pair Android TV Remote v2 to open URLs on Macy TV.',
+    };
   }
 
   async screenshot() {
-    if (!this.adb) {
-      return { ok: false, message: 'Screenshot unavailable in Mock TV mode.' };
-    }
+    if (!this.adb) return { ok: false, message: 'Screenshot unavailable in Mock TV mode.' };
     return this.adb.screenshot();
-  }
-
-  _emitState() {
-    this.emit('state', this.getState());
   }
 
   async discover() {
@@ -207,18 +350,20 @@ export class TvController extends EventEmitter {
       this.activeDevice = this.discoveredDevices[0] || null;
       this.lastDiscoveryAt = new Date().toISOString();
       this._emitState();
-      return {
-        ok: true,
-        mock: true,
-        devices: this.discoveredDevices,
-        activeDevice: this.activeDevice,
-      };
+      return { ok: true, mock: true, devices: this.discoveredDevices, activeDevice: this.activeDevice };
     }
 
-    const devices = await discoverDevices({ timeoutMs: 2500, targetIp: this.config.tvIp });
+    const [castRes, adbRes, devices] = await Promise.all([
+      this.castV2 ? this.castV2.connect({ timeoutMs: 2500 }).catch(() => ({ ok: false })) : { ok: false },
+      this.adb ? this.adb.connect().catch(() => ({ ok: false })) : { ok: false },
+      discoverDevices({ timeoutMs: 2500, targetIp: this.config.tvIp }).catch(() => []),
+    ]);
+    if (this.atvRemote && this.atvRemote.cert && !this.atvRemote.connected) {
+      this.atvRemote.connect().catch(() => {});
+    }
+
     this.discoveredDevices = devices;
     this.lastDiscoveryAt = new Date().toISOString();
-
     const matched =
       devices.find((d) => d.ip === this.config.tvIp) ||
       devices.find((d) => /macy|tcl/i.test(d.friendlyName || '')) ||
@@ -231,37 +376,32 @@ export class TvController extends EventEmitter {
       this.realState.name = matched.friendlyName || this.config.tvName;
       this.realState.ip = matched.ip || this.config.tvIp;
       await this.refreshState();
-    } else {
-      this.realState.online = false;
-      this.lastError = `No DLNA MediaRenderer found for ${this.config.tvIp}. Ensure the TV is powered on and on the same LAN.`;
     }
+
+    const summary = [];
+    if (castRes.ok) summary.push('Cast v2');
+    if (adbRes.ok) summary.push('ADB');
+    if (this.atvRemote?.connected) summary.push('Remote v2');
+    if (matched) summary.push('DLNA');
 
     this._emitState();
     return {
-      ok: Boolean(matched),
+      ok: summary.length > 0,
       devices,
       activeDevice: this.activeDevice,
-      message: matched
-        ? `Connected to ${matched.friendlyName || matched.ip}.`
-        : this.lastError,
+      message: summary.length > 0 ? `Active transports: ${summary.join(', ')}.` : 'No transports connected yet. Pair Remote v2 or approve ADB.',
     };
   }
 
   async _ensureRealDevice() {
     if (this.activeDevice) return this.activeDevice;
-    await this.discover();
-    if (!this.activeDevice) {
-      throw new Error(
-        `TV renderer not discovered at ${this.config.tvIp}. Run Discover when the TV is on, or enable MOCK_TV=true.`
-      );
-    }
-    return this.activeDevice;
+    throw new Error(
+      `No active Cast/ADB/Remote v2/DLNA transport connected to ${this.config.tvIp}.`
+    );
   }
 
   async refreshState() {
-    if (this.mockTv) return this.getState();
-    if (!this.activeDevice) return this.getState();
-
+    if (this.mockTv || !this.activeDevice) return this.getState();
     try {
       if (this.activeDevice.avTransportUrl) {
         const transportXml = await sendSoapAction(
@@ -271,7 +411,6 @@ export class TvController extends EventEmitter {
           buildGetTransportInfoPayload()
         );
         this.realState.transportState = parseSoapTag(transportXml, 'CurrentTransportState') || 'STOPPED';
-
         const posXml = await sendSoapAction(
           this.activeDevice.avTransportUrl,
           AV_TRANSPORT_SERVICE,
@@ -281,7 +420,6 @@ export class TvController extends EventEmitter {
         this.realState.positionSec = parseTimeHMS(parseSoapTag(posXml, 'RelTime'));
         this.realState.durationSec = parseTimeHMS(parseSoapTag(posXml, 'TrackDuration'));
       }
-
       if (this.activeDevice.renderingControlUrl) {
         const volXml = await sendSoapAction(
           this.activeDevice.renderingControlUrl,
@@ -291,7 +429,6 @@ export class TvController extends EventEmitter {
         );
         const vol = Number(parseSoapTag(volXml, 'CurrentVolume'));
         if (Number.isFinite(vol)) this.realState.volume = vol;
-
         const muteXml = await sendSoapAction(
           this.activeDevice.renderingControlUrl,
           RENDERING_CONTROL_SERVICE,
@@ -300,93 +437,115 @@ export class TvController extends EventEmitter {
         );
         this.realState.muted = parseSoapTag(muteXml, 'CurrentMute') === '1';
       }
-
       this.realState.online = true;
       this.realState.power = 'on';
       this.lastError = null;
     } catch (err) {
-      this.realState.online = false;
       this.lastError = err.message;
     }
-
     this._emitState();
     return this.getState();
   }
 
   async wake() {
-    if (this.mockTv) {
-      return this.mockTv.wake();
-    }
+    if (this.mockTv) return this.mockTv.wake();
     const wolResult = await sendWakeOnLan(this.config.tvMac);
-    let adbWoke = false;
+    const extras = [];
     if (this.adb && this.adb.lastStatus === 'device') {
       const r = await this.adb.wake().catch(() => ({ ok: false }));
-      adbWoke = Boolean(r.ok);
+      if (r.ok) extras.push('ADB wakeup');
+    } else if (this.atvRemote && this.atvRemote.connected) {
+      const r = this.atvRemote.sendKey('wakeup');
+      if (r.ok) extras.push('Remote v2 wakeup');
     }
     return {
       ...wolResult,
-      adbWoke,
-      message: adbWoke
-        ? `Sent Wake-on-LAN + ADB wakeup to ${this.config.tvName}.`
+      message: extras.length
+        ? `Sent Wake-on-LAN + ${extras.join(' + ')} to ${this.config.tvName}.`
         : `Wake-on-LAN magic packet sent to ${this.config.tvName} (${wolResult.mac}).`,
     };
   }
 
   async powerOff() {
-    if (this.adb) {
+    if (this.adb && this.adb.lastStatus === 'device') {
       const res = await this.adb.powerOff();
       if (res.ok) {
         this.realState.power = 'standby';
         this._emitState();
         return { ...res, state: this.getState() };
       }
-      return {
-        ok: false,
-        supported: false,
-        fallback: true,
-        message: res.message || this.capabilities.powerOff.reason,
-        state: this.getState(),
-      };
+    }
+    if (this.atvRemote && this.atvRemote.connected) {
+      const res = this.atvRemote.sendPower();
+      if (res.ok) {
+        this.realState.power = 'standby';
+        this._emitState();
+        return { ...res, state: this.getState() };
+      }
     }
     return {
       ok: false,
       supported: false,
       fallback: true,
-      message: 'Standard DLNA/UPnP on TCL Smart TV Pro does not expose power-off without ADB or IR.',
+      message: 'Power Off requires ADB or Android TV Remote v2 paired first.',
       state: this.getState(),
     };
   }
 
   async switchInput(input = '') {
-    if (this.adb) {
+    if (this.adb && this.adb.lastStatus === 'device') {
       const res = await this.adb.switchInput(input);
-      if (res.ok) {
-        return { ...res, requestedInput: input || null, state: this.getState() };
+      if (res.ok) return { ...res, requestedInput: input || null, state: this.getState() };
+    }
+    if (this.atvRemote && this.atvRemote.connected) {
+      const key = normalizeInputKey(input);
+      if (key) {
+        const res = this.atvRemote.sendKey(key);
+        if (res.ok) return { ...res, requestedInput: input || null, state: this.getState() };
       }
-      return {
-        ok: false,
-        supported: false,
-        fallback: true,
-        requestedInput: input || null,
-        message: res.message || this.capabilities.inputSwitch.reason,
-        state: this.getState(),
-      };
     }
     return {
       ok: false,
       supported: false,
       fallback: true,
       requestedInput: input || null,
-      message: 'HDMI/input switching is not exposed over standard DLNA/UPnP.',
+      message: 'HDMI switching requires ADB or Android TV Remote v2 paired first.',
       state: this.getState(),
     };
   }
 
   async cast(media) {
-    if (this.mockTv) {
-      return this.mockTv.cast(media);
+    if (this.mockTv) return this.mockTv.cast(media);
+
+    // 1. Google Cast v2 (8009) — works natively on TCL Google TV
+    if (this.castV2) {
+      try {
+        const res = await this.castV2.castMedia({
+          url: media.url,
+          title: media.title || media.url,
+          mimeType: media.mimeType || 'video/mp4',
+          startSec: media.startSec || 0,
+        });
+        if (res.ok) {
+          this.realState.currentMedia = {
+            id: media.id || null,
+            title: media.title || media.url,
+            url: media.url,
+            mediaType: media.mediaType || 'video',
+            mimeType: media.mimeType || 'video/mp4',
+            subtitleUrl: null,
+          };
+          this.realState.transportState = 'PLAYING';
+          this._emitState();
+          return { ok: true, method: 'cast-v2', message: `Casting "${media.title || media.url}" via Google Cast.`, state: this.getState() };
+        }
+      } catch {
+        // Fall through to ADB / Remote v2 / DLNA
+      }
     }
-    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
+
+    // 2. ADB open URL
+    if (this.adb && this.adb.lastStatus === 'device') {
       const res = await this.adb.openUrl(media.url);
       if (res.ok) {
         this.realState.currentMedia = {
@@ -398,12 +557,18 @@ export class TvController extends EventEmitter {
           subtitleUrl: null,
         };
         this.realState.transportState = 'PLAYING';
-        this.realState.online = true;
-        this.realState.power = 'on';
         this._emitState();
-        return { ok: true, method: 'adb', message: `Opened "${media.title || media.url}" directly on Macy TV.`, state: this.getState() };
+        return { ok: true, method: 'adb', message: `Opened "${media.title || media.url}" via ADB.`, state: this.getState() };
       }
     }
+
+    // 3. Android TV Remote v2 app link
+    if (this.atvRemote && this.atvRemote.connected) {
+      const res = this.atvRemote.launchAppUrl(media.url);
+      if (res.ok) return { ...res, state: this.getState() };
+    }
+
+    // 4. Legacy DLNA
     const device = await this._ensureRealDevice();
     const didl = buildDidlLite({
       id: media.id || '0',
@@ -413,54 +578,36 @@ export class TvController extends EventEmitter {
       mediaType: media.mediaType || 'video',
       subtitleUrl: media.subtitleUrl || '',
     });
-
-    await sendSoapAction(
-      device.avTransportUrl,
-      AV_TRANSPORT_SERVICE,
-      'SetAVTransportURI',
-      buildSetAVTransportURI(media.url, didl)
-    );
+    await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'SetAVTransportURI', buildSetAVTransportURI(media.url, didl));
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Play', buildPlayPayload('1'));
-
-    this.realState.currentMedia = {
-      id: media.id || null,
-      title: media.title || media.url,
-      url: media.url,
-      mediaType: media.mediaType || 'video',
-      mimeType: media.mimeType || 'video/mp4',
-      subtitleUrl: media.subtitleUrl || null,
-    };
     this.realState.transportState = 'PLAYING';
-    this.realState.positionSec = 0;
-    this.realState.durationSec = Number(media.durationSec) || 0;
-    this.realState.online = true;
-    this.realState.power = 'on';
-
-    if (Number(media.startSec) > 0) {
-      try {
-        await sendSoapAction(
-          device.avTransportUrl,
-          AV_TRANSPORT_SERVICE,
-          'Seek',
-          buildSeekPayload(media.startSec)
-        );
-        this.realState.positionSec = Math.floor(Number(media.startSec));
-      } catch {
-        // Some renderers reject seek before buffering completes
-      }
-    }
-
     this._emitState();
-    return { ok: true, state: this.getState() };
+    return { ok: true, method: 'dlna', state: this.getState() };
   }
 
   async play() {
     if (this.mockTv) return this.mockTv.play();
-    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
-      const res = await this.adb.playPause();
+    if (this.castV2?.connected && this.castV2.mediaSessionId !== null) {
+      const r = await this.castV2.play();
+      if (r.ok) {
+        this.realState.transportState = 'PLAYING';
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.playPause();
       this.realState.transportState = 'PLAYING';
       this._emitState();
-      return { ...res, state: this.getState() };
+      return { ...r, state: this.getState() };
+    }
+    if (this.atvRemote?.connected) {
+      const r = this.atvRemote.sendKey('play_pause');
+      if (r.ok) {
+        this.realState.transportState = 'PLAYING';
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
     }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Play', buildPlayPayload('1'));
@@ -471,11 +618,27 @@ export class TvController extends EventEmitter {
 
   async pause() {
     if (this.mockTv) return this.mockTv.pause();
-    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
-      const res = await this.adb.playPause();
+    if (this.castV2?.connected && this.castV2.mediaSessionId !== null) {
+      const r = await this.castV2.pause();
+      if (r.ok) {
+        this.realState.transportState = 'PAUSED_PLAYBACK';
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.playPause();
       this.realState.transportState = 'PAUSED_PLAYBACK';
       this._emitState();
-      return { ...res, state: this.getState() };
+      return { ...r, state: this.getState() };
+    }
+    if (this.atvRemote?.connected) {
+      const r = this.atvRemote.sendKey('play_pause');
+      if (r.ok) {
+        this.realState.transportState = 'PAUSED_PLAYBACK';
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
     }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Pause', buildPausePayload());
@@ -486,12 +649,29 @@ export class TvController extends EventEmitter {
 
   async stop() {
     if (this.mockTv) return this.mockTv.stop();
-    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
-      const res = await this.adb.stopMedia();
+    if (this.castV2?.connected && this.castV2.mediaSessionId !== null) {
+      const r = await this.castV2.stop();
+      if (r.ok) {
+        this.realState.transportState = 'STOPPED';
+        this.realState.positionSec = 0;
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.stopMedia();
       this.realState.transportState = 'STOPPED';
       this.realState.positionSec = 0;
       this._emitState();
-      return { ...res, state: this.getState() };
+      return { ...r, state: this.getState() };
+    }
+    if (this.atvRemote?.connected) {
+      const r = this.atvRemote.sendKey('media_stop');
+      if (r.ok) {
+        this.realState.transportState = 'STOPPED';
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
     }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Stop', buildStopPayload());
@@ -505,31 +685,47 @@ export class TvController extends EventEmitter {
     const isDown = String(direction || '').toLowerCase() === 'down';
     if (this.mockTv) {
       const cur = this.mockTv.volume || 0;
-      const next = isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5);
-      return this.mockTv.setVolume(next);
+      return this.mockTv.setVolume(isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5));
     }
     if (this.adb && this.adb.lastStatus === 'device') {
-      const res = isDown ? await this.adb.volumeDown() : await this.adb.volumeUp();
-      return { ...res, direction: isDown ? 'down' : 'up', state: this.getState() };
+      const r = isDown ? await this.adb.volumeDown() : await this.adb.volumeUp();
+      if (r.ok) return { ...r, direction: isDown ? 'down' : 'up', state: this.getState() };
+    }
+    if (this.atvRemote?.connected) {
+      const r = this.atvRemote.sendKey(isDown ? 'vol_down' : 'vol_up');
+      if (r.ok) return { ...r, direction: isDown ? 'down' : 'up', state: this.getState() };
+    }
+    if (this.castV2?.connected) {
+      const cur = this.castV2.volume || 0;
+      const next = isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5);
+      const r = await this.castV2.setVolume(next);
+      return { ...r, direction: isDown ? 'down' : 'up', state: this.getState() };
     }
     if (this.activeDevice) {
       const cur = this.realState.volume || 0;
-      const next = isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5);
-      return this.setVolume(next);
+      return this.setVolume(isDown ? Math.max(0, cur - 5) : Math.min(100, cur + 5));
     }
     return {
       ok: false,
       supported: false,
       fallback: true,
-      message: `Connect TV via ADB (${this.config.tvIp}:5555) first for hardware volume control.`,
+      message: 'No TV control link connected (Cast v2, Remote v2, or ADB).',
       state: this.getState(),
     };
   }
 
   async seek(seconds) {
     if (this.mockTv) return this.mockTv.seek(seconds);
-    const device = await this._ensureRealDevice();
     const clamped = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (this.castV2?.connected && this.castV2.mediaSessionId !== null) {
+      const r = await this.castV2.seek(clamped);
+      if (r.ok) {
+        this.realState.positionSec = clamped;
+        this._emitState();
+        return { ...r, positionSec: clamped, state: this.getState() };
+      }
+    }
+    const device = await this._ensureRealDevice();
     await sendSoapAction(device.avTransportUrl, AV_TRANSPORT_SERVICE, 'Seek', buildSeekPayload(clamped));
     this.realState.positionSec = clamped;
     this._emitState();
@@ -538,14 +734,15 @@ export class TvController extends EventEmitter {
 
   async setVolume(level) {
     if (this.mockTv) return this.mockTv.setVolume(level);
-    const device = await this._ensureRealDevice();
     const clamped = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
-    await sendSoapAction(
-      device.renderingControlUrl,
-      RENDERING_CONTROL_SERVICE,
-      'SetVolume',
-      buildSetVolumePayload(clamped)
-    );
+    if (this.castV2?.connected) {
+      const r = await this.castV2.setVolume(clamped);
+      this.realState.volume = clamped;
+      this._emitState();
+      return { ...r, state: this.getState() };
+    }
+    const device = await this._ensureRealDevice();
+    await sendSoapAction(device.renderingControlUrl, RENDERING_CONTROL_SERVICE, 'SetVolume', buildSetVolumePayload(clamped));
     this.realState.volume = clamped;
     this._emitState();
     return { ok: true, volume: clamped, state: this.getState() };
@@ -553,26 +750,39 @@ export class TvController extends EventEmitter {
 
   async setMute(muted) {
     if (this.mockTv) return this.mockTv.setMute(muted);
-    if (!this.activeDevice && this.adb && this.adb.lastStatus === 'device') {
-      const res = await this.adb.muteToggle();
+    const flag = Boolean(muted);
+    if (this.castV2?.connected) {
+      const r = await this.castV2.setMute(flag);
+      this.realState.muted = flag;
+      this._emitState();
+      return { ...r, state: this.getState() };
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.muteToggle();
       this.realState.muted = !this.realState.muted;
       this._emitState();
-      return { ...res, muted: this.realState.muted, state: this.getState() };
+      return { ...r, muted: this.realState.muted, state: this.getState() };
+    }
+    if (this.atvRemote?.connected) {
+      const r = this.atvRemote.sendKey('mute');
+      this.realState.muted = !this.realState.muted;
+      this._emitState();
+      return { ...r, muted: this.realState.muted, state: this.getState() };
     }
     const device = await this._ensureRealDevice();
-    const flag = Boolean(muted);
-    await sendSoapAction(
-      device.renderingControlUrl,
-      RENDERING_CONTROL_SERVICE,
-      'SetMute',
-      buildSetMutePayload(flag)
-    );
+    await sendSoapAction(device.renderingControlUrl, RENDERING_CONTROL_SERVICE, 'SetMute', buildSetMutePayload(flag));
     this.realState.muted = flag;
     this._emitState();
     return { ok: true, muted: flag, state: this.getState() };
   }
 
   destroy() {
+    if (this._keepalive) {
+      clearInterval(this._keepalive);
+      this._keepalive = null;
+    }
     if (this.mockTv) this.mockTv.destroy();
+    if (this.castV2) this.castV2.destroy();
+    if (this.atvRemote) this.atvRemote.destroy();
   }
 }

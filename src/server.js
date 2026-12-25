@@ -85,7 +85,7 @@ export function createMacyServer(configOverrides = {}) {
   const store = createStore(config.dataDir);
   store.ensureDir();
 
-  const tv = new TvController(config);
+  const tv = new TvController(config, store);
   const library = new MediaLibrary(config, store);
   const cast = new CastService(config, tv, library);
   const weather = new WeatherService(config);
@@ -374,6 +374,16 @@ export function createMacyServer(configOverrides = {}) {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.pairAdb(body.port, body.code));
         }
+        if (method === 'POST' && pathname === '/api/tv/atv/pair-start') {
+          return sendJson(res, 200, await tv.startAtvPairing());
+        }
+        if (method === 'POST' && pathname === '/api/tv/atv/pair-code') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.submitAtvPairCode(body.code));
+        }
+        if (method === 'POST' && pathname === '/api/tv/cast/connect') {
+          return sendJson(res, 200, await tv.connectCast());
+        }
         if (method === 'GET' && pathname === '/api/tv/adb/status') {
           return sendJson(res, 200, await tv.getAdbStatus());
         }
@@ -558,8 +568,20 @@ if (isDirectRun) {
     console.log('====================================================');
 
     if (!config.mockTv) {
+      tv.connectCast()
+        .then((res) => console.log(`[Cast v2 8009] ${res.connected ? 'connected' : 'offline'}: ${res.message || ''}`))
+        .catch(() => {});
+      tv.connectAtvIfPaired()
+        .then((res) => {
+          if (res.status !== 'unpaired') {
+            console.log(`[Remote v2 6466] ${res.status}: ${res.message || ''}`);
+          } else {
+            console.log('[Remote v2 6466] unpaired (click "Show Code on TV" to pair once)');
+          }
+        })
+        .catch(() => {});
       tv.connectAdb()
-        .then((res) => console.log(`[ADB auto-connect] ${res.status}: ${res.message}`))
+        .then((res) => console.log(`[ADB 5555] ${res.status}: ${res.message}`))
         .catch(() => {});
     }
   });
