@@ -262,6 +262,60 @@ document.getElementById('r-type-form').addEventListener('submit', async (e) => {
   }
 });
 
+document.getElementById('r-yt-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('r-yt-input');
+  const query = input.value.trim();
+  if (!query) return;
+  try {
+    const r = await api('/api/tv/youtube', { method: 'POST', body: { query } });
+    showToast(r.message || 'Sent.');
+    if (r.ok) input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-bright-slider').addEventListener('input', (e) => {
+  document.getElementById('r-bright-label').textContent = `${e.target.value}%`;
+});
+document.getElementById('r-bright-slider').addEventListener('change', async (e) => {
+  try {
+    const r = await api('/api/tv/brightness', { method: 'POST', body: { level: Number(e.target.value) } });
+    showToast(r.message || 'Brightness updated.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-kill-app').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/kill-app', { method: 'POST', body: {} });
+    showToast(r.message || 'Done.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-soft-sleep').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/soft-sleep', { method: 'POST' });
+    showToast(r.message || 'Soft sleep sent.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-reboot').addEventListener('click', async () => {
+  if (!confirm('Reboot Macy TV now?')) return;
+  try {
+    const r = await api('/api/tv/reboot', { method: 'POST' });
+    showToast(r.message || 'Reboot sent.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
 let eventSource = null;
 function startEvents() {
   if (eventSource) {

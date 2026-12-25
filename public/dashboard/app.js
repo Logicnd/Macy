@@ -484,6 +484,98 @@ function bindControls() {
   });
   document.getElementById('adb-type-enter').addEventListener('click', () => sendTvText(true));
 
+  // Real TV Actions (Direct OS)
+  document.getElementById('yt-search-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('yt-search-input');
+    const query = input.value.trim();
+    if (!query) return;
+    try {
+      const r = await api('/api/tv/youtube', { method: 'POST', body: { query } });
+      showToast(r.message || 'YouTube search sent.');
+      if (r.ok) input.value = '';
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('tv-bright-slider').addEventListener('input', (e) => {
+    document.getElementById('tv-bright-label').textContent = `${e.target.value}%`;
+  });
+  document.getElementById('tv-bright-slider').addEventListener('change', async (e) => {
+    try {
+      const r = await api('/api/tv/brightness', { method: 'POST', body: { level: Number(e.target.value) } });
+      showToast(r.message || 'Brightness updated.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-kill-app').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/kill-app', { method: 'POST', body: {} });
+      showToast(r.message || 'Done.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-soft-sleep').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/soft-sleep', { method: 'POST' });
+      showToast(r.message || 'Soft sleep sent.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-stay-awake-on').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/stay-awake', { method: 'POST', body: { enabled: true } });
+      showToast(r.message || 'Stay Awake ON.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-stay-awake-off').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/stay-awake', { method: 'POST', body: { enabled: false } });
+      showToast(r.message || 'Stay Awake OFF.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-tv-info').addEventListener('click', async () => {
+    const box = document.getElementById('tv-info-box');
+    try {
+      const info = await api('/api/tv/info');
+      if (!info.ok) {
+        box.textContent = info.message || 'TV info unavailable.';
+      } else {
+        box.textContent = `Model: ${info.model} | Android ${info.androidVersion} | Vol: ${info.volume ?? '--'}% | Bright: ${info.brightness ?? '--'}% | ${info.uptime}`;
+        if (typeof info.brightness === 'number') {
+          document.getElementById('tv-bright-slider').value = String(info.brightness);
+          document.getElementById('tv-bright-label').textContent = `${info.brightness}%`;
+        }
+      }
+      box.classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('btn-tv-reboot').addEventListener('click', async () => {
+    if (!confirm('Reboot Macy TV now?')) return;
+    try {
+      const r = await api('/api/tv/reboot', { method: 'POST' });
+      showToast(r.message || 'Reboot sent.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
   document.querySelectorAll('[data-scene]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-scene');

@@ -209,6 +209,33 @@
             </div>
           </details>
 
+          <details class="clean-details" style="margin-bottom: 8px;" data-fold-id="deck_power">
+            <summary data-focusable>
+              <span>Real TV Actions (Direct OS)</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+              <form id="yt-search-form" class="btn-row">
+                <input id="yt-search-input" class="input input-grow" type="text" placeholder="Search YouTube directly on TV..." data-focusable>
+                <button type="submit" class="btn btn-sm btn-danger" data-focusable><span data-icon="youtube" data-icon-size="14"></span>Search YT</button>
+              </form>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="stat-label" style="min-width: 74px;">Brightness</span>
+                <input type="range" id="tv-bright-slider" class="range-input" min="0" max="100" value="80" data-focusable aria-label="TV Brightness">
+                <span class="mono" id="tv-bright-label" style="min-width: 38px; text-align: right; font-size: 0.82rem;">80%</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btn-kill-app" class="btn btn-sm btn-warn" data-focusable>Kill App</button>
+                <button type="button" id="btn-soft-sleep" class="btn btn-sm" data-focusable>Soft Sleep</button>
+                <button type="button" id="btn-stay-awake-on" class="btn btn-sm" data-focusable>Stay Awake ON</button>
+                <button type="button" id="btn-stay-awake-off" class="btn btn-sm" data-focusable>OFF</button>
+                <button type="button" id="btn-tv-info" class="btn btn-sm btn-primary" data-focusable>TV Info</button>
+                <button type="button" id="btn-tv-reboot" class="btn btn-sm btn-danger" data-focusable>Reboot TV</button>
+              </div>
+              <div id="tv-info-box" class="mono dim hidden" style="font-size: 0.78rem; padding: 6px 8px; border: 1px solid var(--border-main); background: var(--bg-panel);"></div>
+            </div>
+          </details>
+
           <details class="clean-details" style="margin-bottom: 0;" data-fold-id="deck_type">
             <summary data-focusable>
               <span><span data-icon="keyboard" data-icon-size="13"></span> Type on TV &amp; Screenshot</span>

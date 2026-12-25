@@ -139,6 +139,29 @@
             </div>
           </details>
 
+          <details class="clean-details" style="margin-bottom: 8px;" data-fold-id="power">
+            <summary>
+              <span>Real TV Actions</span>
+              <span class="chev" data-icon="chevron" data-icon-size="14"></span>
+            </summary>
+            <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+              <form id="r-yt-form" class="btn-row">
+                <input id="r-yt-input" class="input input-grow" type="text" placeholder="Search YouTube on TV...">
+                <button type="submit" class="btn btn-sm btn-danger"><span data-icon="youtube" data-icon-size="13"></span>YT</button>
+              </form>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span class="stat-label">Bright</span>
+                <input type="range" id="r-bright-slider" class="range-input" min="0" max="100" value="80">
+                <span class="mono" id="r-bright-label" style="min-width: 36px; text-align: right; font-size: 0.8rem;">80%</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="r-kill-app" class="btn btn-sm btn-warn" style="flex:1;">Kill App</button>
+                <button type="button" id="r-soft-sleep" class="btn btn-sm" style="flex:1;">Soft Sleep</button>
+                <button type="button" id="r-reboot" class="btn btn-sm btn-danger" style="flex:1;">Reboot</button>
+              </div>
+            </div>
+          </details>
+
           <details class="clean-details" style="margin-bottom: 0;" data-fold-id="type">
             <summary>
               <span><span data-icon="keyboard" data-icon-size="13"></span> Type on TV Keyboard</span>
