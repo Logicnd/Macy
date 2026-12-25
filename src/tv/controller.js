@@ -353,6 +353,40 @@ export class TvController extends EventEmitter {
     return this.adb.tapNormalized(nx, ny);
   }
 
+  async swipeScreen(nx1, ny1, nx2, ny2, durationMs = 260) {
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', message: 'Mock swipe sent.' };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.swipeNormalized(nx1, ny1, nx2, ny2, durationMs);
+  }
+
+  async screenshotJpeg(opts = {}) {
+    if (!this.adb) return { ok: false, message: 'Live stream unavailable in Mock TV mode.' };
+    return this.adb.screenshotJpeg(opts);
+  }
+
+  async notify({ title = 'MACY', message, level = 'info' } = {}) {
+    const cleanTitle = String(title || 'MACY').trim().slice(0, 60) || 'MACY';
+    const cleanMsg = String(message || '').trim().slice(0, 280);
+    if (!cleanMsg) return { ok: false, message: 'Notification message cannot be empty.' };
+
+    const eventPayload = {
+      title: cleanTitle,
+      message: cleanMsg,
+      level,
+      at: new Date().toISOString(),
+    };
+    this.emit('notify', eventPayload);
+
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', ...eventPayload, detail: `Mock TV popup "${cleanTitle}: ${cleanMsg}".` };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    const res = await this.adb.sendNotification({ title: cleanTitle, message: cleanMsg });
+    return { ...res, level, at: eventPayload.at };
+  }
+
   async setBrightness(level) {
     if (this.mockTv) {
       const clamped = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));

@@ -119,6 +119,10 @@ export function parseCommand(rawText) {
   if (/^(?:soft\s*sleep|ambient(?:\s+mode)?|screen\s*off)$/.test(normalized)) {
     return { intent: 'tv_soft_sleep', params: {}, raw, source: 'rules', confidence: 0.92 };
   }
+  const notifyMatch = raw.match(/^(?:(?:hey\s+|ok\s+|okay\s+)?macy[,:\s]+)?(?:notify(?:\s+tv)?|popup(?:\s+tv)?|alert\s+tv|toast(?:\s+tv)?)\s+(.+)$/i);
+  if (notifyMatch) {
+    return { intent: 'tv_notify', params: { message: notifyMatch[1].trim() }, raw, source: 'rules', confidence: 0.93 };
+  }
 
   // Discovery / status
   if (/^(?:discover|find|scan)(?:\s+(?:the\s+)?)?(?:tv|dlna|devices?)$/.test(normalized)) {

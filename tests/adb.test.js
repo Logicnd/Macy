@@ -17,6 +17,7 @@ import {
   parseMacroSteps,
   parseWmSize,
   normalizedTapCoords,
+  normalizedSwipeCoords,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -129,4 +130,10 @@ test('parses wm size and normalizes tap coordinates', () => {
 
   assert.deepEqual(normalizedTapCoords(0.5, 0.5, 1920, 1080), { x: 960, y: 540 });
   assert.deepEqual(normalizedTapCoords(-1, 2, 1920, 1080), { x: 0, y: 1079 });
+  assert.deepEqual(normalizedSwipeCoords(0.1, 0.8, 0.9, 0.2, 1920, 1080), {
+    x1: 192,
+    y1: 864,
+    x2: 1728,
+    y2: 216,
+  });
 });

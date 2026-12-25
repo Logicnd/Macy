@@ -128,6 +128,16 @@ export async function executeCommand(rawText, ctx) {
         const res = await tv.softSleep();
         return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
       }
+      case 'tv_notify': {
+        const res = await tv.notify({ title: 'MACY', message: parsed.params.message });
+        return {
+          ...base,
+          ok: Boolean(res.ok),
+          fallback: Boolean(res.fallback),
+          reply: res.detail || res.message,
+          data: res,
+        };
+      }
       case 'discover_tv': {
         const res = await tv.discover();
         return {

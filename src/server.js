@@ -131,6 +131,7 @@ export function createMacyServer(configOverrides = {}) {
   });
 
   tv.on('state', (state) => broadcast('tv_state', state));
+  tv.on('notify', (payload) => broadcast('tv_notify', payload));
   cast.on('queue', (queue) => broadcast('queue', queue));
 
   function requireAuth(req, res) {
@@ -474,6 +475,56 @@ export function createMacyServer(configOverrides = {}) {
         if (method === 'POST' && pathname === '/api/tv/tap') {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.tapScreen(body.x, body.y));
+        }
+        if (method === 'POST' && pathname === '/api/tv/swipe') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.swipeScreen(body.x1, body.y1, body.x2, body.y2, body.durationMs));
+        }
+        if (method === 'POST' && pathname === '/api/tv/notify') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.notify({ title: body.title, message: body.message, level: body.level }));
+        }
+        if (method === 'GET' && pathname === '/api/tv/live.mjpeg') {
+          const fps = Math.max(0.5, Math.min(4, Number(url.searchParams.get('fps')) || 2));
+          const width = Math.max(480, Math.min(1280, Math.round(Number(url.searchParams.get('width')) || 960)));
+          const intervalMs = Math.round(1000 / fps);
+          const boundary = 'macyframe';
+
+          res.writeHead(200, {
+            'Content-Type': `multipart/x-mixed-replace; boundary=${boundary}`,
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+            Connection: 'keep-alive',
+          });
+
+          let closed = false;
+          let busy = false;
+          const sendFrame = async () => {
+            if (closed || busy) return;
+            busy = true;
+            try {
+              const frame = await tv.screenshotJpeg({ width, quality: 6 });
+              if (!closed && frame.ok && frame.buffer) {
+                res.write(
+                  `--${boundary}\r\nContent-Type: ${frame.mimeType}\r\nContent-Length: ${frame.buffer.length}\r\n\r\n`
+                );
+                res.write(frame.buffer);
+                res.write('\r\n');
+              }
+            } catch {
+              // ignore transient capture error
+            } finally {
+              busy = false;
+            }
+          };
+
+          sendFrame();
+          const timer = setInterval(sendFrame, intervalMs);
+          if (typeof timer.unref === 'function') timer.unref();
+          req.on('close', () => {
+            closed = true;
+            clearInterval(timer);
+          });
+          return;
         }
 
         // Queue

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -200,6 +200,52 @@ export function normalizedTapCoords(nx, ny, width = 1920, height = 1080) {
     x: Math.min(w - 1, Math.round(cx * w)),
     y: Math.min(h - 1, Math.round(cy * h)),
   };
+}
+
+export function normalizedSwipeCoords(nx1, ny1, nx2, ny2, width = 1920, height = 1080) {
+  const a = normalizedTapCoords(nx1, ny1, width, height);
+  const b = normalizedTapCoords(nx2, ny2, width, height);
+  return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+}
+
+function pngToJpegBuffer(pngBuf, { width = 960, quality = 6 } = {}) {
+  return new Promise((resolve, reject) => {
+    const w = Math.max(320, Math.min(1920, Math.round(Number(width) || 960)));
+    const q = Math.max(2, Math.min(20, Math.round(Number(quality) || 6)));
+    const proc = spawn(
+      'ffmpeg',
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'png_pipe',
+        '-i',
+        'pipe:0',
+        '-vf',
+        `scale=${w}:-1`,
+        '-q:v',
+        String(q),
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ],
+      { stdio: ['pipe', 'pipe', 'ignore'] }
+    );
+    const chunks = [];
+    proc.stdout.on('data', (c) => chunks.push(c));
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      if (code === 0 && chunks.length > 0) {
+        resolve(Buffer.concat(chunks));
+      } else {
+        reject(new Error(`ffmpeg exited ${code}`));
+      }
+    });
+    proc.stdin.end(pngBuf);
+  });
 }
 
 const PROTECTED_PACKAGES = new Set([
@@ -737,6 +783,21 @@ export class AdbClient {
   async tapNormalized(nx, ny) {
     const err = await this._requireConnected();
     if (err) return err;
+    const size = await this._ensureScreenSize();
+    const { x, y } = normalizedTapCoords(nx, ny, size.width, size.height);
+    await this._run(['-s', this.target, 'shell', 'input', 'tap', String(x), String(y)], { timeout: 4000 });
+    return {
+      ok: true,
+      method: 'adb',
+      x,
+      y,
+      width: size.width,
+      height: size.height,
+      message: `Tapped Macy TV at (${x}, ${y}).`,
+    };
+  }
+
+  async _ensureScreenSize() {
     if (!this._screenSize) {
       try {
         const { stdout } = await this._run(['-s', this.target, 'shell', 'wm', 'size'], { timeout: 3500 });
@@ -745,16 +806,66 @@ export class AdbClient {
         this._screenSize = { width: 1920, height: 1080 };
       }
     }
-    const { x, y } = normalizedTapCoords(nx, ny, this._screenSize.width, this._screenSize.height);
-    await this._run(['-s', this.target, 'shell', 'input', 'tap', String(x), String(y)], { timeout: 4000 });
+    return this._screenSize;
+  }
+
+  async swipeNormalized(nx1, ny1, nx2, ny2, durationMs = 260) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const size = await this._ensureScreenSize();
+    const { x1, y1, x2, y2 } = normalizedSwipeCoords(nx1, ny1, nx2, ny2, size.width, size.height);
+    const dur = Math.max(80, Math.min(1500, Math.round(Number(durationMs) || 260)));
+    await this._run(
+      ['-s', this.target, 'shell', 'input', 'swipe', String(x1), String(y1), String(x2), String(y2), String(dur)],
+      { timeout: 5000 }
+    );
     return {
       ok: true,
       method: 'adb',
-      x,
-      y,
-      width: this._screenSize.width,
-      height: this._screenSize.height,
-      message: `Tapped Macy TV at (${x}, ${y}).`,
+      x1,
+      y1,
+      x2,
+      y2,
+      durationMs: dur,
+      width: size.width,
+      height: size.height,
+      message: `Swiped Macy TV (${x1},${y1}) -> (${x2},${y2}).`,
     };
+  }
+
+  async sendNotification({ title = 'MACY', message, tag = 'macy_alert' } = {}) {
+    const msg = String(message || '').trim().slice(0, 280);
+    if (!msg) return { ok: false, message: 'Notification message cannot be empty.' };
+    const cleanTitle = String(title || 'MACY').trim().slice(0, 60) || 'MACY';
+    const cleanTag = String(tag || 'macy_alert').replace(/[^a-zA-Z0-9_-]/g, '') || 'macy_alert';
+    const err = await this._requireConnected();
+    if (err) return err;
+    try {
+      await this._run(
+        ['-s', this.target, 'shell', 'cmd', 'notification', 'post', '-S', 'bigtext', '-t', cleanTitle, cleanTag, msg],
+        { timeout: 5000 }
+      );
+      return {
+        ok: true,
+        method: 'adb',
+        title: cleanTitle,
+        message: msg,
+        tag: cleanTag,
+        detail: `Posted TV popup "${cleanTitle}: ${msg}".`,
+      };
+    } catch (e) {
+      return { ok: false, message: `TV notification failed: ${e.message}` };
+    }
+  }
+
+  async screenshotJpeg({ width = 960, quality = 6 } = {}) {
+    const shot = await this.screenshot();
+    if (!shot.ok) return shot;
+    try {
+      const jpeg = await pngToJpegBuffer(shot.buffer, { width, quality });
+      return { ok: true, buffer: jpeg, mimeType: 'image/jpeg' };
+    } catch {
+      return shot;
+    }
   }
 }

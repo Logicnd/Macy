@@ -139,4 +139,10 @@ test('parses ADB app launch, typing, D-pad keys, and screenshot', () => {
   assert.equal(br.params.level, 65);
 
   assert.equal(parseCommand('soft sleep').intent, 'tv_soft_sleep');
+
+  const n1 = parseCommand('notify Dinner is ready');
+  assert.equal(n1.intent, 'tv_notify');
+  assert.equal(n1.params.message, 'Dinner is ready');
+  assert.equal(parseCommand('popup Check the door').intent, 'tv_notify');
+  assert.equal(parseCommand('alert tv Stream starting').intent, 'tv_notify');
 });
