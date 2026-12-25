@@ -484,6 +484,17 @@ export function createMacyServer(configOverrides = {}) {
           const body = await readJsonBody(req);
           return sendJson(res, 200, await tv.notify({ title: body.title, message: body.message, level: body.level }));
         }
+        if (method === 'GET' && pathname === '/api/tv/testlab/profile') {
+          return sendJson(res, 200, tv.getTestLabProfile());
+        }
+        if (method === 'POST' && pathname === '/api/tv/testlab/capture') {
+          return sendJson(res, 200, await tv.captureTestLab());
+        }
+        if (method === 'GET' && pathname === '/api/tv/testlab/snapshot') {
+          const snapPath = tv.getTestLabSnapshotPath();
+          if (!snapPath) return sendJson(res, 404, { ok: false, error: 'No captured TV snapshot yet.' });
+          return serveFile(res, snapPath, 'image/jpeg');
+        }
         if (method === 'GET' && pathname === '/api/tv/live.mjpeg') {
           const fps = Math.max(0.5, Math.min(4, Number(url.searchParams.get('fps')) || 2));
           const width = Math.max(480, Math.min(1280, Math.round(Number(url.searchParams.get('width')) || 960)));

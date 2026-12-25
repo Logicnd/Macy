@@ -34,6 +34,10 @@ export const ADB_APPS = new Map([
   ['spotify', 'com.spotify.tv.android'],
   ['prime', 'com.amazon.amazonvideo.livingroom'],
   ['smarttube', 'com.teamsmart.videomanager.tv'],
+  ['twitch', 'tv.twitch.android.app'],
+  ['f1tv', 'com.formulaone.production'],
+  ['redbull', 'com.nousguide.android.rbtv'],
+  ['browser', 'com.tcl.browser'],
   ['settings', 'com.android.tv.settings'],
 ]);
 
@@ -206,6 +210,47 @@ export function normalizedSwipeCoords(nx1, ny1, nx2, ny2, width = 1920, height =
   const a = normalizedTapCoords(nx1, ny1, width, height);
   const b = normalizedTapCoords(nx2, ny2, width, height);
   return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+}
+
+export function parseUiBoundsXml(xml, width = 1920, height = 1080) {
+  const nodes = [];
+  const text = String(xml || '');
+  const tagRegex = /<node\s+([^>]+?)\/?\s*>/gi;
+  let match;
+  while ((match = tagRegex.exec(text)) !== null) {
+    const attrs = match[1];
+    const boundsMatch = attrs.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i);
+    if (!boundsMatch) continue;
+    const x1 = Number(boundsMatch[1]);
+    const y1 = Number(boundsMatch[2]);
+    const x2 = Number(boundsMatch[3]);
+    const y2 = Number(boundsMatch[4]);
+    const bw = x2 - x1;
+    const bh = y2 - y1;
+    if (bw < 36 || bh < 24) continue;
+    if (bw >= width * 0.95 && bh >= height * 0.95) continue;
+
+    const textMatch = attrs.match(/text="([^"]*)"/i);
+    const descMatch = attrs.match(/content-desc="([^"]*)"/i);
+    const clickable = /clickable="true"/i.test(attrs);
+    const focusable = /focusable="true"/i.test(attrs);
+    const label = (textMatch?.[1] || descMatch?.[1] || '').trim();
+    if (!label && !clickable && !focusable) continue;
+    if (!clickable && !focusable && !label) continue;
+
+    nodes.push({
+      label: label || 'UI Control',
+      clickable,
+      focusable,
+      x: Number((x1 / width).toFixed(4)),
+      y: Number((y1 / height).toFixed(4)),
+      w: Number((bw / width).toFixed(4)),
+      h: Number((bh / height).toFixed(4)),
+      px: { x1, y1, x2, y2 },
+    });
+    if (nodes.length >= 30) break;
+  }
+  return nodes;
 }
 
 function pngToJpegBuffer(pngBuf, { width = 960, quality = 6 } = {}) {
@@ -867,5 +912,61 @@ export class AdbClient {
     } catch {
       return shot;
     }
+  }
+
+  async captureTestLabProfile() {
+    const err = await this._requireConnected();
+    if (err) return err;
+
+    const safeShell = async (args, timeout = 4500) => {
+      try {
+        const { stdout } = await this._run(['-s', this.target, 'shell', ...args], {
+          timeout,
+          maxBuffer: 512 * 1024,
+        });
+        return String(stdout || '').trim();
+      } catch {
+        return '';
+      }
+    };
+
+    const [shot, info, pkgs, device, buildId, densityRaw, sizeRaw, uiXml] = await Promise.all([
+      this.screenshotJpeg({ width: 1280, quality: 5 }).catch(() => ({ ok: false })),
+      this.getTvInfo().catch(() => ({ ok: false })),
+      this.listPackages({ thirdPartyOnly: true }).catch(() => ({ ok: false, packages: [] })),
+      safeShell(['getprop', 'ro.product.device']),
+      safeShell(['getprop', 'ro.build.display.id']),
+      safeShell(['wm', 'density']),
+      safeShell(['wm', 'size']),
+      safeShell(['uiautomator', 'dump', '/sdcard/macy_ui.xml', '>/dev/null', '2>&1', '&&', 'cat', '/sdcard/macy_ui.xml'], 8000),
+    ]);
+
+    const parsedSize = parseWmSize(sizeRaw) || { width: 1920, height: 1080 };
+    const densityMatch = densityRaw.match(/(\d{2,4})/);
+    const density = densityMatch ? Number(densityMatch[1]) : 320;
+    const uiNodes = uiXml ? parseUiBoundsXml(uiXml, parsedSize.width, parsedSize.height) : [];
+
+    return {
+      ok: true,
+      method: 'adb',
+      capturedAt: new Date().toISOString(),
+      hardware: {
+        manufacturer: 'TCL',
+        model: info?.model || 'Smart TV Pro',
+        device: device || 'BeyondTV4',
+        androidVersion: info?.androidVersion || '11',
+        buildId: buildId || 'RP1A.200622.001 release-keys',
+        width: parsedSize.width,
+        height: parsedSize.height,
+        density,
+        foregroundApp: info?.foregroundApp || null,
+        memory: info?.memory || null,
+        loadAvg: info?.loadAvg || null,
+      },
+      apps: pkgs?.packages || [],
+      uiNodes,
+      imageBuffer: shot?.ok ? shot.buffer : null,
+      imageMime: shot?.ok ? shot.mimeType : null,
+    };
   }
 }

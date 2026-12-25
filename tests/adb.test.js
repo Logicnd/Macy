@@ -18,6 +18,7 @@ import {
   parseWmSize,
   normalizedTapCoords,
   normalizedSwipeCoords,
+  parseUiBoundsXml,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -25,6 +26,9 @@ test('maps friendly keys and apps cleanly', () => {
   assert.equal(ADB_KEYS.get('hdmi2'), 'KEYCODE_TV_INPUT_HDMI_2');
   assert.equal(ADB_KEYS.get('ok'), 'KEYCODE_DPAD_CENTER');
   assert.equal(ADB_APPS.get('youtube'), 'com.google.android.youtube.tv');
+  assert.equal(ADB_APPS.get('twitch'), 'tv.twitch.android.app');
+  assert.equal(ADB_APPS.get('f1tv'), 'com.formulaone.production');
+  assert.equal(ADB_APPS.get('redbull'), 'com.nousguide.android.rbtv');
   assert.equal(normalizeInputKey('HDMI 2'), 'hdmi2');
   assert.equal(normalizeInputKey('3'), 'hdmi3');
   assert.equal(normalizeInputKey('vga'), null);
@@ -136,4 +140,20 @@ test('parses wm size and normalizes tap coordinates', () => {
     x2: 1728,
     y2: 216,
   });
+});
+
+test('parses uiautomator bounds XML into normalized interactive nodes', () => {
+  const xml = `
+    <hierarchy>
+      <node text="" clickable="false" focusable="false" bounds="[0,0][1920,1080]"/>
+      <node text="YouTube" clickable="true" focusable="true" bounds="[120,300][420,480]"/>
+      <node content-desc="Settings" clickable="true" focusable="true" bounds="[1700,40][1800,120]"/>
+      <node text="tiny" clickable="true" bounds="[0,0][10,10]"/>
+    </hierarchy>
+  `;
+  const nodes = parseUiBoundsXml(xml, 1920, 1080);
+  assert.equal(nodes.length, 2);
+  assert.equal(nodes[0].label, 'YouTube');
+  assert.deepEqual(nodes[0].px, { x1: 120, y1: 300, x2: 420, y2: 480 });
+  assert.equal(nodes[1].label, 'Settings');
 });

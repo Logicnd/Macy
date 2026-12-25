@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { sendWakeOnLan } from './wol.js';
 import { discoverDevices } from './ssdp.js';
@@ -385,6 +387,86 @@ export class TvController extends EventEmitter {
     if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
     const res = await this.adb.sendNotification({ title: cleanTitle, message: cleanMsg });
     return { ...res, level, at: eventPayload.at };
+  }
+
+  _defaultTestLabProfile() {
+    return {
+      capturedAt: null,
+      hardware: {
+        manufacturer: 'TCL',
+        model: 'Smart TV Pro',
+        device: 'BeyondTV4',
+        androidVersion: '11',
+        buildId: 'RP1A.200622.001 release-keys',
+        width: 1920,
+        height: 1080,
+        density: 320,
+        foregroundApp: 'com.google.android.tvlauncher/com.google.android.tvlauncher.MainActivity',
+      },
+      apps: [
+        'com.google.android.youtube.tv',
+        'com.amazon.amazonvideo.livingroom',
+        'com.spotify.tv.android',
+        'tv.twitch.android.app',
+        'com.formulaone.production',
+        'com.nousguide.android.rbtv',
+        'org.jellyfin.androidtv',
+      ],
+      uiNodes: [],
+    };
+  }
+
+  getTestLabSnapshotPath() {
+    const target = path.join(this.config.dataDir, 'testlab-snapshot.jpg');
+    return fs.existsSync(target) ? target : null;
+  }
+
+  getTestLabProfile() {
+    const saved = this.store ? this.store.readJson('testlab-profile', null) : null;
+    const profile = saved || this._defaultTestLabProfile();
+    return {
+      ok: true,
+      profile,
+      hasSnapshot: Boolean(this.getTestLabSnapshotPath()),
+    };
+  }
+
+  async captureTestLab() {
+    if (this.mockTv) {
+      const profile = { ...this._defaultTestLabProfile(), capturedAt: new Date().toISOString() };
+      if (this.store) this.store.writeJson('testlab-profile', profile);
+      return { ok: true, method: 'mock', profile, hasSnapshot: false, message: 'Mock Test Lab profile updated.' };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    const captured = await this.adb.captureTestLabProfile();
+    if (!captured.ok) return captured;
+
+    const profile = {
+      capturedAt: captured.capturedAt,
+      hardware: captured.hardware,
+      apps: captured.apps,
+      uiNodes: captured.uiNodes,
+    };
+
+    if (this.store) {
+      this.store.ensureDir(this.config.dataDir);
+      this.store.writeJson('testlab-profile', profile);
+    }
+
+    let hasSnapshot = Boolean(this.getTestLabSnapshotPath());
+    if (captured.imageBuffer && captured.imageBuffer.length > 0) {
+      fs.mkdirSync(this.config.dataDir, { recursive: true });
+      fs.writeFileSync(path.join(this.config.dataDir, 'testlab-snapshot.jpg'), captured.imageBuffer);
+      hasSnapshot = true;
+    }
+
+    return {
+      ok: true,
+      method: 'adb',
+      profile,
+      hasSnapshot,
+      message: `Cloned ${profile.hardware.model} (${profile.hardware.device}, Android ${profile.hardware.androidVersion}, ${profile.uiNodes.length} UI bounds).`,
+    };
   }
 
   async setBrightness(level) {
