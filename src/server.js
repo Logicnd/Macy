@@ -1,0 +1,519 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { APP_VERSION, loadConfig } from './config.js';
+import { createStore } from './store.js';
+import { TvController } from './tv/controller.js';
+import { MediaLibrary, srtToVtt } from './media/library.js';
+import { CastService, streamFile } from './media/cast-service.js';
+import { executeCommand } from './commands/executor.js';
+import { WeatherService } from './services/weather.js';
+import { SystemStatsService } from './services/system-stats.js';
+import { NetworkScanService } from './services/network-scan.js';
+import { AutomationsEngine } from './automations/engine.js';
+import { PairingService, isLanAddress, normalizeIp } from './auth/pairing.js';
+
+const STATIC_MIME = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'application/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.ico', 'image/x-icon'],
+  ['.webmanifest', 'application/manifest+json'],
+]);
+
+const FOLDER_ROUTES = new Map([
+  ['/', 'dashboard/index.html'],
+  ['/dashboard/', 'dashboard/index.html'],
+  ['/library/', 'library/index.html'],
+  ['/automations/', 'automations/index.html'],
+  ['/remote/', 'remote/index.html'],
+  ['/screensaver/', 'screensaver/index.html'],
+]);
+
+const FOLDER_REDIRECTS = new Set(['/dashboard', '/library', '/automations', '/remote', '/screensaver']);
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function sendText(res, status, text, contentType = 'text/plain; charset=utf-8') {
+  res.writeHead(status, { 'Content-Type': contentType });
+  res.end(text);
+}
+
+async function readJsonBody(req, limitBytes = 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limitBytes) {
+      throw new Error('Request body too large.');
+    }
+    chunks.push(chunk);
+  }
+  if (chunks.length === 0) return {};
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  return JSON.parse(raw);
+}
+
+function safeStaticPath(publicDir, urlPath) {
+  const decoded = decodeURIComponent(urlPath);
+  const rel = decoded.replace(/^\/+/, '');
+  const resolved = path.resolve(publicDir, rel);
+  const base = path.resolve(publicDir);
+  if (!resolved.startsWith(base + path.sep) && resolved !== base) {
+    return null;
+  }
+  return resolved;
+}
+
+export function createMacyServer(configOverrides = {}) {
+  const config = loadConfig(configOverrides);
+  const store = createStore(config.dataDir);
+  store.ensureDir();
+
+  const tv = new TvController(config);
+  const library = new MediaLibrary(config, store);
+  const cast = new CastService(config, tv, library);
+  const weather = new WeatherService(config);
+  const systemStats = new SystemStatsService(config);
+  const networkScan = new NetworkScanService(config);
+  const pairing = new PairingService(config, store);
+
+  const sseClients = new Set();
+  function broadcast(event, data) {
+    const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const res of sseClients) {
+      try {
+        res.write(payload);
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  }
+
+  let automations;
+  const runCommand = (text) =>
+    executeCommand(text, {
+      config,
+      tv,
+      cast,
+      library,
+      automations,
+      weather,
+      systemStats,
+      networkScan,
+      broadcast,
+    });
+
+  automations = new AutomationsEngine(config, store, {
+    tv,
+    cast,
+    library,
+    broadcast,
+    runCommand,
+  });
+
+  tv.on('state', (state) => broadcast('tv_state', state));
+  cast.on('queue', (queue) => broadcast('queue', queue));
+
+  function requireAuth(req, res) {
+    if (!isLanAddress(req.socket?.remoteAddress || '')) {
+      sendJson(res, 403, { ok: false, error: 'LAN access only.' });
+      return false;
+    }
+    if (!pairing.isAuthorized(req)) {
+      sendJson(res, 401, { ok: false, error: 'Pairing required. Enter the 6-digit PIN in the remote app.' });
+      return false;
+    }
+    return true;
+  }
+
+  function serveFile(res, filePath, contentType) {
+    if (!filePath || !fs.existsSync(filePath)) {
+      sendText(res, 404, 'Not found');
+      return;
+    }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      sendText(res, 404, 'Not found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': stat.size,
+      'Cache-Control': contentType.startsWith('text/html') ? 'no-cache' : 'public, max-age=60',
+    });
+    fs.createReadStream(filePath).pipe(res);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const method = (req.method || 'GET').toUpperCase();
+    const host = req.headers.host || `${config.publicHost}:${config.port}`;
+    const url = new URL(req.url || '/', `http://${host}`);
+    const pathname = url.pathname;
+    const clientIp = normalizeIp(req.socket?.remoteAddress || '');
+
+    try {
+      // Allow same-LAN access; block external public IPs for safety
+      if (!isLanAddress(clientIp)) {
+        sendJson(res, 403, { ok: false, error: 'Access restricted to local network.' });
+        return;
+      }
+
+      // Folder redirects for clean trailing slashes
+      if (method === 'GET' && FOLDER_REDIRECTS.has(pathname)) {
+        res.writeHead(302, { Location: `${pathname}/` });
+        res.end();
+        return;
+      }
+
+      // Media streaming endpoints (unauthenticated on LAN so TV DLNA renderer can pull files)
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/stream/')) {
+        const id = pathname.slice('/media/stream/'.length);
+        const item = library.getById(id);
+        if (!item) return sendText(res, 404, 'Media item not found');
+        return streamFile(req, res, item.path, item.mimeType);
+      }
+
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/subtitle/')) {
+        const id = pathname.slice('/media/subtitle/'.length);
+        const item = library.getById(id);
+        if (!item || !item.subtitlePath || !fs.existsSync(item.subtitlePath)) {
+          return sendText(res, 404, 'Subtitle not found');
+        }
+        const raw = fs.readFileSync(item.subtitlePath, 'utf8');
+        const format = url.searchParams.get('format');
+        if (format === 'raw' || item.subtitleFormat === 'vtt') {
+          const mime = item.subtitleFormat === 'vtt' ? 'text/vtt; charset=utf-8' : 'application/x-subrip; charset=utf-8';
+          return sendText(res, 200, raw, mime);
+        }
+        return sendText(res, 200, srtToVtt(raw), 'text/vtt; charset=utf-8');
+      }
+
+      if (method === 'GET' && pathname.startsWith('/media/thumb/')) {
+        const id = pathname.slice('/media/thumb/'.length);
+        const item = library.getById(id);
+        if (!item) return sendText(res, 404, 'Media item not found');
+        const thumb = await library.ensureThumbnail(item);
+        if (!thumb) return sendText(res, 404, 'Thumbnail unavailable');
+        return serveFile(res, thumb.filePath, thumb.mimeType);
+      }
+
+      if (method === 'GET' && pathname.startsWith('/media/screensaver/')) {
+        const idx = Number(pathname.slice('/media/screensaver/'.length));
+        const photos = library.getScreensaverPhotos();
+        if (!Number.isInteger(idx) || !photos[idx]) {
+          return sendText(res, 404, 'Photo not found');
+        }
+        return serveFile(res, photos[idx].filePath, photos[idx].mimeType);
+      }
+
+      // Health & events
+      if (method === 'GET' && pathname === '/api/health') {
+        return sendJson(res, 200, {
+          ok: true,
+          name: 'MACY',
+          version: APP_VERSION,
+          mockTv: config.mockTv,
+          tvName: config.tvName,
+          tvIp: config.tvIp,
+          tvMac: config.tvMac,
+          lanIp: config.publicHost,
+          port: config.port,
+          ollamaEnabled: config.ollamaEnabled,
+          ollamaModel: config.ollamaModel,
+          uptimeSec: Math.floor(process.uptime()),
+        });
+      }
+
+      if (method === 'GET' && pathname === '/api/events') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        });
+        res.write(`event: tv_state\ndata: ${JSON.stringify(tv.getState())}\n\n`);
+        res.write(`event: queue\ndata: ${JSON.stringify(cast.getQueueState())}\n\n`);
+        sseClients.add(res);
+        const heartbeat = setInterval(() => {
+          try {
+            res.write(': ping\n\n');
+          } catch {
+            clearInterval(heartbeat);
+            sseClients.delete(res);
+          }
+        }, 20000);
+        if (typeof heartbeat.unref === 'function') heartbeat.unref();
+        req.on('close', () => {
+          clearInterval(heartbeat);
+          sseClients.delete(res);
+        });
+        return;
+      }
+
+      // Pairing / auth
+      if (method === 'GET' && pathname === '/api/auth/status') {
+        return sendJson(res, 200, pairing.getAuthStatus(req));
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/pair') {
+        const body = await readJsonBody(req);
+        const result = pairing.pairWithPin(body.pin, body.deviceName);
+        return sendJson(res, result.ok ? 200 : 401, result);
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/revoke') {
+        if (!requireAuth(req, res)) return;
+        const token = pairing.extractToken(req);
+        const revoked = token ? pairing.revokeToken(token) : false;
+        return sendJson(res, 200, { ok: revoked });
+      }
+
+      // Read-only telemetry endpoints (safe on same LAN for dashboard + screensaver)
+      if (method === 'GET' && pathname === '/api/tv/state') {
+        return sendJson(res, 200, tv.getState());
+      }
+      if (method === 'GET' && pathname === '/api/queue') {
+        return sendJson(res, 200, cast.getQueueState());
+      }
+      if (method === 'GET' && pathname === '/api/weather') {
+        const force = url.searchParams.get('force') === '1';
+        return sendJson(res, 200, await weather.getWeather({ force }));
+      }
+      if (method === 'GET' && pathname === '/api/system') {
+        return sendJson(res, 200, await systemStats.getStats());
+      }
+      if (method === 'GET' && pathname === '/api/network') {
+        const force = url.searchParams.get('force') === '1';
+        return sendJson(res, 200, { devices: await networkScan.scan({ force }) });
+      }
+      if (method === 'GET' && pathname === '/api/screensaver/photos') {
+        const photos = library.getScreensaverPhotos().map((p) => ({
+          id: p.id,
+          title: p.title,
+          url: p.url,
+        }));
+        return sendJson(res, 200, { config: automations.getScreensaverConfig(), photos });
+      }
+      if (method === 'GET' && pathname === '/api/library') {
+        const q = url.searchParams.get('q') || '';
+        const type = url.searchParams.get('type') || 'all';
+        return sendJson(res, 200, library.list({ q, type }));
+      }
+      if (method === 'GET' && pathname === '/api/automations') {
+        return sendJson(res, 200, automations.getAll());
+      }
+
+      // Mutating / control API routes require localhost OR paired LAN token
+      if (pathname.startsWith('/api/')) {
+        if (!requireAuth(req, res)) return;
+
+        if (method === 'POST' && pathname === '/api/tv/discover') {
+          return sendJson(res, 200, await tv.discover());
+        }
+        if (method === 'POST' && pathname === '/api/tv/wake') {
+          return sendJson(res, 200, await tv.wake());
+        }
+        if (method === 'POST' && pathname === '/api/tv/power-off') {
+          return sendJson(res, 200, await tv.powerOff());
+        }
+        if (method === 'POST' && pathname === '/api/tv/input') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.switchInput(body.input));
+        }
+        if (method === 'POST' && pathname === '/api/tv/volume') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.setVolume(body.level));
+        }
+        if (method === 'POST' && pathname === '/api/tv/mute') {
+          const body = await readJsonBody(req);
+          const muted = body.muted !== undefined ? Boolean(body.muted) : !tv.getState().muted;
+          return sendJson(res, 200, await tv.setMute(muted));
+        }
+        if (method === 'POST' && pathname === '/api/tv/play') {
+          return sendJson(res, 200, await tv.play());
+        }
+        if (method === 'POST' && pathname === '/api/tv/pause') {
+          return sendJson(res, 200, await tv.pause());
+        }
+        if (method === 'POST' && pathname === '/api/tv/stop') {
+          cast.saveCurrentResume();
+          return sendJson(res, 200, await tv.stop());
+        }
+        if (method === 'POST' && pathname === '/api/tv/seek') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.seek(body.seconds));
+        }
+
+        // Queue
+        if (method === 'POST' && pathname === '/api/queue') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, cast.addToQueue(body));
+        }
+        if (method === 'POST' && pathname === '/api/queue/next') {
+          return sendJson(res, 200, await cast.next());
+        }
+        if (method === 'POST' && pathname === '/api/queue/prev') {
+          return sendJson(res, 200, await cast.prev());
+        }
+        if (method === 'POST' && pathname === '/api/queue/clear') {
+          return sendJson(res, 200, cast.clearQueue());
+        }
+        if (method === 'POST' && pathname.startsWith('/api/queue/play/')) {
+          const idx = pathname.slice('/api/queue/play/'.length);
+          return sendJson(res, 200, await cast.playIndex(idx));
+        }
+        if (method === 'DELETE' && pathname.startsWith('/api/queue/')) {
+          const idx = pathname.slice('/api/queue/'.length);
+          return sendJson(res, 200, cast.removeFromQueue(idx));
+        }
+
+        // Cast
+        if (method === 'POST' && pathname === '/api/cast/library') {
+          const body = await readJsonBody(req);
+          return sendJson(
+            res,
+            200,
+            await cast.castLibraryItem(body.id, { resume: body.resume !== false })
+          );
+        }
+        if (method === 'POST' && pathname === '/api/cast/url') {
+          const body = await readJsonBody(req);
+          return sendJson(
+            res,
+            200,
+            await cast.castUrl(body.url, { title: body.title, mediaType: body.mediaType })
+          );
+        }
+
+        // Library scan & resume
+        if (method === 'POST' && pathname === '/api/library/scan') {
+          const body = await readJsonBody(req);
+          const extraDirs = Array.isArray(body.dirs) ? body.dirs : [];
+          return sendJson(res, 200, library.scan(extraDirs));
+        }
+        if (method === 'POST' && /^\/api\/library\/[^/]+\/resume$/.test(pathname)) {
+          const id = pathname.split('/')[3];
+          const body = await readJsonBody(req);
+          const updated = library.updateResume(id, body.positionSec, body.durationSec);
+          if (!updated) return sendJson(res, 404, { ok: false, error: 'Media item not found.' });
+          return sendJson(res, 200, { ok: true, item: updated });
+        }
+
+        // Commands
+        if (method === 'POST' && pathname === '/api/command') {
+          const body = await readJsonBody(req);
+          const result = await runCommand(body.text || '');
+          return sendJson(res, 200, result);
+        }
+
+        // Automations
+        if (method === 'POST' && /^\/api\/automations\/scenes\/[^/]+\/run$/.test(pathname)) {
+          const id = pathname.split('/')[4];
+          return sendJson(res, 200, await automations.runScene(id));
+        }
+        if (method === 'POST' && pathname === '/api/automations/schedules') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 201, automations.addSchedule(body));
+        }
+        if (method === 'PATCH' && pathname.startsWith('/api/automations/schedules/')) {
+          const id = pathname.slice('/api/automations/schedules/'.length);
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, automations.updateSchedule(id, body));
+        }
+        if (method === 'DELETE' && pathname.startsWith('/api/automations/schedules/')) {
+          const id = pathname.slice('/api/automations/schedules/'.length);
+          return sendJson(res, 200, automations.deleteSchedule(id));
+        }
+        if (method === 'PUT' && pathname === '/api/automations/screensaver') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, automations.updateScreensaverConfig(body));
+        }
+
+        return sendJson(res, 404, { ok: false, error: `Unknown API endpoint: ${method} ${pathname}` });
+      }
+
+      // Folder routing for pages
+      if (method === 'GET' && FOLDER_ROUTES.has(pathname)) {
+        const rel = FOLDER_ROUTES.get(pathname);
+        return serveFile(res, path.join(config.publicDir, rel), 'text/html; charset=utf-8');
+      }
+
+      // Static files under public/
+      if (method === 'GET' || method === 'HEAD') {
+        const target = safeStaticPath(config.publicDir, pathname);
+        if (target && fs.existsSync(target) && fs.statSync(target).isFile()) {
+          const ext = path.extname(target).toLowerCase();
+          const mime = STATIC_MIME.get(ext) || 'application/octet-stream';
+          return serveFile(res, target, mime);
+        }
+      }
+
+      sendText(res, 404, 'Not found');
+    } catch (err) {
+      sendJson(res, 500, { ok: false, error: err.message || 'Internal server error.' });
+    }
+  });
+
+  if (config.mediaDirs.length > 0 && library.list().total === 0) {
+    library.scan();
+  }
+  automations.startScheduler();
+
+  const close = () =>
+    new Promise((resolve) => {
+      automations.stopScheduler();
+      tv.destroy();
+      for (const client of sseClients) {
+        try {
+          client.end();
+        } catch {
+          // ignore
+        }
+      }
+      sseClients.clear();
+      server.close(() => resolve());
+    });
+
+  return { server, config, tv, library, cast, pairing, automations, close };
+}
+
+const isDirectRun =
+  process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectRun) {
+  const macy = createMacyServer();
+  const { server, config, pairing } = macy;
+  server.listen(config.port, config.host, () => {
+    const modeLabel = config.mockTv ? 'MOCK TV' : 'LIVE DLNA';
+    console.log('====================================================');
+    console.log(`MACY v${APP_VERSION} [${modeLabel}]`);
+    console.log(`Dashboard (local): http://127.0.0.1:${config.port}/`);
+    console.log(`Phone Remote LAN:  http://${config.publicHost}:${config.port}/remote/`);
+    console.log(`Target TV:         ${config.tvName} (${config.tvIp}, ${config.tvMac})`);
+    console.log(`Pairing PIN:       ${pairing.getPin()}`);
+    console.log(`Ollama fallback:   ${config.ollamaEnabled ? `${config.ollamaUrl} (${config.ollamaModel})` : 'disabled (rules only)'}`);
+    console.log('====================================================');
+  });
+
+  const shutdown = async () => {
+    await macy.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
