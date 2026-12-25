@@ -19,6 +19,20 @@ function renderState(state) {
   document.getElementById('rem-vol-label').textContent = state.muted ? 'MUTE' : `${state.volume || 0}%`;
   const slider = document.getElementById('r-vol-slider');
   if (document.activeElement !== slider) slider.value = String(state.volume || 0);
+  if (state.transports) {
+    const atv = state.transports.atvRemote;
+    const atvEl = document.getElementById('rem-atv');
+    if (atvEl && atv) {
+      atvEl.textContent = atv.connected ? 'R: ON' : 'R: OFF';
+      atvEl.className = `tag ${atv.connected ? 'tag-online' : ''}`;
+    }
+    const cast = state.transports.castV2;
+    const castEl = document.getElementById('rem-cast');
+    if (castEl && cast) {
+      castEl.textContent = cast.connected ? 'C: ON' : 'C: OFF';
+      castEl.className = `tag ${cast.connected ? 'tag-online' : ''}`;
+    }
+  }
 }
 
 async function checkAuth() {
@@ -141,6 +155,36 @@ document.getElementById('r-url-form').addEventListener('submit', async (e) => {
     await api('/api/cast/url', { method: 'POST', body: { url } });
     showToast('Casting URL.');
     input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-cast-connect').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/cast/connect', { method: 'POST' });
+    showToast(r.message || r.status);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-atv-start').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/atv/pair-start', { method: 'POST' });
+    showToast(r.message || 'Check Macy TV screen.');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.getElementById('r-atv-pair-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = document.getElementById('r-atv-code').value.trim().toUpperCase();
+  try {
+    const r = await api('/api/tv/atv/pair-code', { method: 'POST', body: { code } });
+    showToast(r.message || '');
+    if (r.ok) document.getElementById('r-atv-code').value = '';
   } catch (err) {
     showToast(err.message);
   }

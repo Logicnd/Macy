@@ -17,6 +17,8 @@
     </div>
     <div class="status-strip">
       <span class="tag" id="rem-status">OFFLINE</span>
+      <span class="tag" id="rem-atv">R: --</span>
+      <span class="tag" id="rem-cast">C: --</span>
       <a class="nav-tab" href="/">Dashboard</a>
     </div>
   </header>
@@ -84,12 +86,20 @@
         </div>
         <div class="panel-body">
           <details class="clean-details">
-            <summary>Pair TV via Wireless Debugging PIN</summary>
-            <form id="r-adb-pair-form" class="pair-form-grid">
-              <input id="r-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="Pair Port" required>
-              <input id="r-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="TV PIN" required>
-              <button type="submit" class="btn btn-primary btn-sm pair-submit">Pair TV</button>
-            </form>
+            <summary>Pair TV (Remote v2 Code / ADB PIN / Cast)</summary>
+            <div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;">
+              <form id="r-atv-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding-bottom: 10px; border-bottom: 1px solid var(--border-main);">
+                <button type="button" id="r-atv-start" class="btn btn-sm btn-good pair-label">Show Code on TV</button>
+                <input id="r-atv-code" class="input mono" type="text" maxlength="8" placeholder="6-char Code" style="text-transform: uppercase;" required>
+                <button type="submit" class="btn btn-primary btn-sm">Send</button>
+                <button type="button" id="r-cast-connect" class="btn btn-sm pair-msg"><span data-icon="cast" data-icon-size="14"></span>Connect Cast</button>
+              </form>
+              <form id="r-adb-pair-form" class="pair-form-grid" style="margin-bottom: 0; padding-bottom: 0; border-bottom: none;">
+                <input id="r-pair-port" class="input mono" type="number" min="1" max="65535" placeholder="ADB Port" required>
+                <input id="r-pair-code" class="input mono" type="text" inputmode="numeric" maxlength="8" placeholder="ADB PIN" required>
+                <button type="submit" class="btn btn-primary btn-sm pair-submit">Pair ADB</button>
+              </form>
+            </div>
           </details>
           <div class="deck-block" style="margin-bottom: 10px;">
             <div class="dpad-grid" style="margin: 0 auto;">

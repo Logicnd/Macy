@@ -49,6 +49,20 @@ function renderTvState(state) {
   tag.className = `tag ${state.online ? 'tag-online' : 'tag-alert'}`;
 
   renderAdbState(state.adb);
+  if (state.transports) {
+    const atv = state.transports.atvRemote;
+    const atvTag = document.getElementById('atv-status-tag');
+    if (atvTag && atv) {
+      atvTag.textContent = `REMOTE: ${String(atv.status || 'OFF').toUpperCase()}`;
+      atvTag.className = `tag ${atv.connected ? 'tag-online' : atv.status === 'mock' ? 'tag-mock' : atv.pairing ? 'tag-mock' : ''}`;
+    }
+    const cast = state.transports.castV2;
+    const castTag = document.getElementById('cast-status-tag');
+    if (castTag && cast) {
+      castTag.textContent = `CAST: ${cast.connected ? 'ON' : cast.status === 'mock' ? 'MOCK' : 'OFF'}`;
+      castTag.className = `tag ${cast.connected ? 'tag-online' : cast.status === 'mock' ? 'tag-mock' : ''}`;
+    }
+  }
 
   document.getElementById('mock-tag').classList.toggle('hidden', !state.mock);
   document.getElementById('tv-target').textContent = `${state.ip || '192.168.1.244'} | ${state.mac || ''}`;
@@ -329,6 +343,45 @@ function bindControls() {
   document.getElementById('deck-power-off').addEventListener('click', () =>
     api('/api/tv/power-off', { method: 'POST' }).then((r) => showToast(r.message || 'Power off requested.')).catch((e) => showToast(e.message))
   );
+
+  // Cast v2 & Remote v2 controls
+  document.getElementById('btn-cast-connect').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/cast/connect', { method: 'POST' });
+      showToast(r.message || r.status);
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
+
+  document.getElementById('btn-atv-start').addEventListener('click', async () => {
+    const msg = document.getElementById('atv-pair-msg');
+    msg.textContent = 'Requesting code on Macy TV...';
+    try {
+      const r = await api('/api/tv/atv/pair-start', { method: 'POST' });
+      msg.textContent = r.message || '';
+      showToast(r.message || 'Check Macy TV screen.');
+    } catch (e) {
+      msg.textContent = e.message;
+      showToast(e.message);
+    }
+  });
+
+  document.getElementById('atv-pair-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = document.getElementById('atv-pair-code').value.trim().toUpperCase();
+    const msg = document.getElementById('atv-pair-msg');
+    msg.textContent = 'Submitting code...';
+    try {
+      const r = await api('/api/tv/atv/pair-code', { method: 'POST', body: { code } });
+      msg.textContent = r.message || '';
+      showToast(r.message || '');
+      if (r.ok) document.getElementById('atv-pair-code').value = '';
+    } catch (err) {
+      msg.textContent = err.message;
+      showToast(err.message);
+    }
+  });
 
   // ADB Deck controls
   document.getElementById('btn-adb-connect').addEventListener('click', async () => {
