@@ -1,5 +1,6 @@
 import { hydrateIcons, icon } from '/shared/icons.js';
-import { api, subscribeEvents, formatTime, showToast, escapeHtml } from '/shared/api.js';
+import { api, subscribeEvents, formatTime, showToast, escapeHtml, withTokenUrl } from '/shared/api.js';
+import { ensureUnlocked, lockSession } from '/shared/auth-gate.js';
 import { initTvNav } from '/shared/tv-nav.js';
 
 hydrateIcons();
@@ -24,11 +25,30 @@ function updateClock() {
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'LOCAL';
 }
 
+function renderAdbState(adb) {
+  if (!adb) return;
+  const tag = document.getElementById('adb-status-tag');
+  const status = String(adb.status || 'disconnected').toUpperCase();
+  tag.textContent = `ADB: ${status}`;
+  tag.className = `tag ${
+    adb.status === 'device'
+      ? 'tag-online'
+      : adb.status === 'mock'
+      ? 'tag-mock'
+      : adb.status === 'unauthorized'
+      ? 'tag-mock'
+      : 'tag-alert'
+  }`;
+  document.getElementById('adb-fg-app').textContent = `App: ${adb.foregroundApp || '--'}`;
+}
+
 function renderTvState(state) {
   currentTvState = state;
   const tag = document.getElementById('tv-status-tag');
-  tag.textContent = state.online ? `TV: ONLINE` : 'TV: OFFLINE';
+  tag.textContent = state.online ? 'TV: ONLINE' : 'TV: OFFLINE';
   tag.className = `tag ${state.online ? 'tag-online' : 'tag-alert'}`;
+
+  renderAdbState(state.adb);
 
   document.getElementById('mock-tag').classList.toggle('hidden', !state.mock);
   document.getElementById('tv-target').textContent = `${state.ip || '192.168.1.244'} | ${state.mac || ''}`;
@@ -180,17 +200,16 @@ async function loadNetwork(force = false) {
   }
 }
 
-async function loadMeta() {
-  try {
-    const [health, auth] = await Promise.all([api('/api/health'), api('/api/auth/status')]);
-    document.getElementById('version-tag').textContent = health.version;
-    if (auth.pin) {
-      const pinTag = document.getElementById('pin-tag');
-      pinTag.textContent = `PAIR PIN: ${auth.pin}`;
-      pinTag.classList.remove('hidden');
-    }
-  } catch {
-    // ignore
+function applyAuthControls(auth) {
+  if (auth.pin) {
+    const pinTag = document.getElementById('pin-tag');
+    pinTag.textContent = `PIN: ${auth.pin}`;
+    pinTag.classList.remove('hidden');
+    document.getElementById('btn-rotate-pin').classList.remove('hidden');
+    document.getElementById('btn-revoke-all').classList.remove('hidden');
+  }
+  if (auth.paired && !auth.isLocalhost) {
+    document.getElementById('btn-lock').classList.remove('hidden');
   }
 }
 
@@ -207,155 +226,254 @@ function showCommandReply(res) {
   }
 }
 
-document.getElementById('cmd-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const input = document.getElementById('cmd-input');
-  const text = input.value.trim();
-  if (!text) return;
-  try {
-    const res = await api('/api/command', { method: 'POST', body: { text } });
-    showCommandReply(res);
-    input.value = '';
-  } catch (err) {
-    showToast(err.message);
-  }
-});
-
-// Optional Web Speech API voice input
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-const micBtn = document.getElementById('mic-btn');
-if (!SpeechRec) {
-  micBtn.disabled = true;
-  micBtn.title = 'Browser does not expose Web Speech API';
-} else {
-  micBtn.addEventListener('click', () => {
-    const rec = new SpeechRec();
-    rec.lang = 'en-US';
-    rec.interimResults = false;
-    micBtn.classList.add('btn-warn');
-    rec.onresult = async (ev) => {
-      const transcript = ev.results?.[0]?.[0]?.transcript || '';
-      document.getElementById('cmd-input').value = transcript;
-      if (transcript) {
-        try {
-          const res = await api('/api/command', { method: 'POST', body: { text: transcript } });
-          showCommandReply(res);
-        } catch (err) {
-          showToast(err.message);
-        }
-      }
-    };
-    rec.onerror = () => showToast('Voice capture failed or cancelled.');
-    rec.onend = () => micBtn.classList.remove('btn-warn');
-    rec.start();
-  });
-}
-
-document.getElementById('btn-wake').addEventListener('click', async () => {
-  try {
-    const r = await api('/api/tv/wake', { method: 'POST' });
-    showToast(r.message || 'Wake packet sent.');
-  } catch (err) {
-    showToast(err.message);
-  }
-});
-
-document.getElementById('btn-discover').addEventListener('click', async () => {
-  try {
-    const r = await api('/api/tv/discover', { method: 'POST' });
-    showToast(r.ok ? `Found ${r.devices.length} renderer(s).` : r.message || 'No TV found.');
-  } catch (err) {
-    showToast(err.message);
-  }
-});
-
-document.getElementById('btn-power-off').addEventListener('click', async () => {
-  try {
-    const r = await api('/api/tv/power-off', { method: 'POST' });
-    showToast(r.message || 'Power off unsupported.');
-    const note = document.getElementById('tv-cap-note');
-    note.textContent = r.message || 'Power off unsupported.';
-  } catch (err) {
-    showToast(err.message);
-  }
-});
-
-document.querySelectorAll('[data-scene]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const id = btn.getAttribute('data-scene');
+function bindControls() {
+  document.getElementById('cmd-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('cmd-input');
+    const text = input.value.trim();
+    if (!text) return;
     try {
-      const r = await api(`/api/automations/scenes/${id}/run`, { method: 'POST' });
-      showToast(`Scene "${r.scene?.name || id}" executed.`);
+      const res = await api('/api/command', { method: 'POST', body: { text } });
+      showCommandReply(res);
+      input.value = '';
     } catch (err) {
       showToast(err.message);
     }
   });
-});
 
-document.getElementById('btn-play').addEventListener('click', () =>
-  api('/api/tv/play', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-pause').addEventListener('click', () =>
-  api('/api/tv/pause', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-stop').addEventListener('click', () =>
-  api('/api/tv/stop', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-next').addEventListener('click', () =>
-  api('/api/queue/next', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-prev').addEventListener('click', () =>
-  api('/api/queue/prev', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-mute').addEventListener('click', () =>
-  api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message))
-);
-document.getElementById('btn-vol-up').addEventListener('click', () => {
-  const next = Math.min(100, (currentTvState?.volume || 0) + 5);
-  api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
-});
-document.getElementById('btn-vol-down').addEventListener('click', () => {
-  const next = Math.max(0, (currentTvState?.volume || 0) - 5);
-  api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
-});
-document.getElementById('vol-slider').addEventListener('change', (e) => {
-  api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) =>
-    showToast(err.message)
-  );
-});
-document.getElementById('seek-slider').addEventListener('change', (e) => {
-  api('/api/tv/seek', { method: 'POST', body: { seconds: Number(e.target.value) } }).catch((err) =>
-    showToast(err.message)
-  );
-});
-document.getElementById('btn-queue-clear').addEventListener('click', () =>
-  api('/api/queue/clear', { method: 'POST' }).catch((e) => showToast(e.message))
-);
-document.getElementById('weather-refresh').addEventListener('click', () => loadWeather(true));
-document.getElementById('net-refresh').addEventListener('click', () => loadNetwork(true));
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = document.getElementById('mic-btn');
+  if (!SpeechRec) {
+    micBtn.disabled = true;
+    micBtn.title = 'Browser does not expose Web Speech API';
+  } else {
+    micBtn.addEventListener('click', () => {
+      const rec = new SpeechRec();
+      rec.lang = 'en-US';
+      rec.interimResults = false;
+      micBtn.classList.add('btn-warn');
+      rec.onresult = async (ev) => {
+        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+        document.getElementById('cmd-input').value = transcript;
+        if (transcript) {
+          try {
+            const res = await api('/api/command', { method: 'POST', body: { text: transcript } });
+            showCommandReply(res);
+          } catch (err) {
+            showToast(err.message);
+          }
+        }
+      };
+      rec.onerror = () => showToast('Voice capture failed or cancelled.');
+      rec.onend = () => micBtn.classList.remove('btn-warn');
+      rec.start();
+    });
+  }
 
-subscribeEvents({
-  tv_state: renderTvState,
-  queue: renderQueue,
-  navigate: (payload) => {
-    if (payload?.path && payload.path !== window.location.pathname) {
-      window.location.href = payload.path;
+  document.getElementById('btn-wake').addEventListener('click', () =>
+    api('/api/tv/wake', { method: 'POST' }).then((r) => showToast(r.message || 'Wake sent.')).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-discover').addEventListener('click', () =>
+    api('/api/tv/discover', { method: 'POST' })
+      .then((r) => showToast(r.ok ? `Found ${r.devices.length} renderer(s).` : r.message || 'No TV found.'))
+      .catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-power-off').addEventListener('click', () =>
+    api('/api/tv/power-off', { method: 'POST' })
+      .then((r) => {
+        showToast(r.message || 'Power off requested.');
+        document.getElementById('tv-cap-note').textContent = r.message || '';
+      })
+      .catch((e) => showToast(e.message))
+  );
+
+  document.getElementById('btn-rotate-pin').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/auth/rotate-pin', { method: 'POST' });
+      document.getElementById('pin-tag').textContent = `PIN: ${r.pin}`;
+      showToast(`Rotated PIN to ${r.pin}`);
+    } catch (e) {
+      showToast(e.message);
     }
-  },
-});
+  });
+  document.getElementById('btn-revoke-all').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/auth/revoke-all', { method: 'POST' });
+      showToast(`Revoked ${r.revokedCount} anonymous session(s).`);
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
+  document.getElementById('btn-lock').addEventListener('click', lockSession);
 
-updateClock();
-setInterval(updateClock, 1000);
-loadMeta();
-loadWeather();
-loadSystem();
-loadNetwork();
-setInterval(loadSystem, 5000);
-setInterval(loadNetwork, 30000);
-api('/api/tv/state').then(renderTvState).catch(() => {});
-api('/api/queue').then(renderQueue).catch(() => {});
+  // ADB Deck controls
+  document.getElementById('btn-adb-connect').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/adb/connect', { method: 'POST' });
+      showToast(r.message || r.status);
+      const st = await api('/api/tv/adb/status');
+      renderAdbState(st);
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
 
-initTvNav({
-  enableIdleScreensaver: true,
-  isPlaying: () => currentTvState?.transportState === 'PLAYING',
-});
+  document.getElementById('btn-adb-shot').addEventListener('click', () => {
+    const wrap = document.getElementById('adb-shot-wrap');
+    const img = document.getElementById('adb-shot-img');
+    img.onerror = () => {
+      wrap.classList.add('hidden');
+      showToast('Screenshot unavailable. Connect ADB to Macy TV first.');
+    };
+    img.onload = () => wrap.classList.remove('hidden');
+    img.src = withTokenUrl(`/api/tv/screenshot?t=${Date.now()}`);
+  });
+
+  document.querySelectorAll('[data-adb-key]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const r = await api('/api/tv/key', { method: 'POST', body: { key: btn.getAttribute('data-adb-key') } });
+        if (!r.ok) showToast(r.message || 'ADB key failed.');
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-adb-input]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const r = await api('/api/tv/input', { method: 'POST', body: { input: btn.getAttribute('data-adb-input') } });
+        showToast(r.message || 'Input switched.');
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-adb-app]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const app = btn.getAttribute('data-adb-app');
+      try {
+        const body = app === 'macy' ? { url: window.location.origin + '/' } : { app };
+        const r = await api('/api/tv/app', { method: 'POST', body });
+        showToast(r.message || `Launched ${app}.`);
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+  });
+
+  async function sendTvText(submit) {
+    const input = document.getElementById('adb-type-input');
+    const text = input.value.trim();
+    if (!text) return;
+    try {
+      const r = await api('/api/tv/type', { method: 'POST', body: { text, submit } });
+      showToast(r.message || 'Sent text.');
+      if (r.ok) input.value = '';
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+  document.getElementById('adb-type-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendTvText(false);
+  });
+  document.getElementById('adb-type-enter').addEventListener('click', () => sendTvText(true));
+
+  document.querySelectorAll('[data-scene]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-scene');
+      try {
+        const r = await api(`/api/automations/scenes/${id}/run`, { method: 'POST' });
+        showToast(`Scene "${r.scene?.name || id}" executed.`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+  });
+
+  document.getElementById('btn-play').addEventListener('click', () =>
+    api('/api/tv/play', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-pause').addEventListener('click', () =>
+    api('/api/tv/pause', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-stop').addEventListener('click', () =>
+    api('/api/tv/stop', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-next').addEventListener('click', () =>
+    api('/api/queue/next', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-prev').addEventListener('click', () =>
+    api('/api/queue/prev', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-mute').addEventListener('click', () =>
+    api('/api/tv/mute', { method: 'POST', body: {} }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('btn-vol-up').addEventListener('click', () => {
+    const next = Math.min(100, (currentTvState?.volume || 0) + 5);
+    api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+  });
+  document.getElementById('btn-vol-down').addEventListener('click', () => {
+    const next = Math.max(0, (currentTvState?.volume || 0) - 5);
+    api('/api/tv/volume', { method: 'POST', body: { level: next } }).catch((e) => showToast(e.message));
+  });
+  document.getElementById('vol-slider').addEventListener('change', (e) => {
+    api('/api/tv/volume', { method: 'POST', body: { level: Number(e.target.value) } }).catch((err) =>
+      showToast(err.message)
+    );
+  });
+  document.getElementById('seek-slider').addEventListener('change', (e) => {
+    api('/api/tv/seek', { method: 'POST', body: { seconds: Number(e.target.value) } }).catch((err) =>
+      showToast(err.message)
+    );
+  });
+  document.getElementById('btn-queue-clear').addEventListener('click', () =>
+    api('/api/queue/clear', { method: 'POST' }).catch((e) => showToast(e.message))
+  );
+  document.getElementById('weather-refresh').addEventListener('click', () => loadWeather(true));
+  document.getElementById('net-refresh').addEventListener('click', () => loadNetwork(true));
+}
+
+async function boot() {
+  updateClock();
+  setInterval(updateClock, 1000);
+  bindControls();
+
+  const auth = await ensureUnlocked();
+  applyAuthControls(auth);
+
+  api('/api/health')
+    .then((h) => {
+      document.getElementById('version-tag').textContent = h.version;
+    })
+    .catch(() => {});
+
+  subscribeEvents({
+    tv_state: renderTvState,
+    queue: renderQueue,
+    navigate: (payload) => {
+      if (payload?.path && payload.path !== window.location.pathname) {
+        window.location.href = payload.path;
+      }
+    },
+  });
+
+  loadWeather();
+  loadSystem();
+  loadNetwork();
+  setInterval(loadSystem, 5000);
+  setInterval(loadNetwork, 30000);
+  api('/api/tv/state').then(renderTvState).catch(() => {});
+  api('/api/tv/adb/status').then(renderAdbState).catch(() => {});
+  api('/api/queue').then(renderQueue).catch(() => {});
+
+  initTvNav({
+    enableIdleScreensaver: true,
+    isPlaying: () => currentTvState?.transportState === 'PLAYING',
+  });
+}
+
+boot();

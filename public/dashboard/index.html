@@ -22,8 +22,12 @@
     </nav>
     <div class="status-strip">
       <span class="tag" id="tv-status-tag">TV: CHECKING</span>
+      <span class="tag" id="adb-status-tag">ADB: CHECKING</span>
       <span class="tag tag-mock hidden" id="mock-tag">MOCK TV</span>
       <span class="tag tag-info hidden" id="pin-tag">PIN: ------</span>
+      <button type="button" id="btn-rotate-pin" class="btn btn-sm hidden" data-focusable>New PIN</button>
+      <button type="button" id="btn-revoke-all" class="btn btn-sm btn-danger hidden" data-focusable>Kick All</button>
+      <button type="button" id="btn-lock" class="btn btn-sm hidden" data-focusable><span data-icon="lock" data-icon-size="14"></span>Lock</button>
     </div>
   </header>
 
@@ -86,7 +90,71 @@
             <button type="button" class="btn btn-sm" data-scene="sleep" data-focusable>Sleep</button>
           </div>
           <div class="notice notice-warn" id="tv-cap-note">
-            DLNA note: Wake-on-LAN, cast, transport, and volume are supported. Power-off and HDMI input switching are unsupported over standard TCL DLNA and return an honest fallback.
+            Power Off &amp; HDMI use ADB when connected to 192.168.1.244:5555 (otherwise honest fallback).
+          </div>
+        </div>
+      </section>
+
+      <!-- Full-Throttle ADB TV Deck -->
+      <section class="panel col-12">
+        <div class="panel-header">
+          <span class="panel-title"><span data-icon="apps" data-icon-size="15"></span>Full-Throttle TV Deck (ADB)</span>
+          <span class="btn-row">
+            <span class="mono dim" id="adb-fg-app">App: --</span>
+            <button type="button" id="btn-adb-connect" class="btn btn-sm btn-primary" data-focusable><span data-icon="refresh" data-icon-size="14"></span>Connect ADB</button>
+            <button type="button" id="btn-adb-shot" class="btn btn-sm" data-focusable><span data-icon="camera" data-icon-size="14"></span>Screenshot</button>
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
+            <!-- D-Pad -->
+            <div class="stat-box">
+              <div class="stat-label" style="margin-bottom: 8px;">D-Pad &amp; Navigation</div>
+              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 240px;">
+                <button type="button" class="btn btn-sm" data-adb-key="back" data-focusable><span data-icon="back" data-icon-size="14"></span></button>
+                <button type="button" class="btn btn-sm" data-adb-key="up" data-focusable><span data-icon="arrowUp" data-icon-size="16"></span></button>
+                <button type="button" class="btn btn-sm" data-adb-key="home" data-focusable><span data-icon="home" data-icon-size="14"></span></button>
+                <button type="button" class="btn btn-sm" data-adb-key="left" data-focusable><span data-icon="arrowLeft" data-icon-size="16"></span></button>
+                <button type="button" class="btn btn-sm btn-primary" data-adb-key="ok" data-focusable>OK</button>
+                <button type="button" class="btn btn-sm" data-adb-key="right" data-focusable><span data-icon="arrowRight" data-icon-size="16"></span></button>
+                <button type="button" class="btn btn-sm" data-adb-key="menu" data-focusable>Menu</button>
+                <button type="button" class="btn btn-sm" data-adb-key="down" data-focusable><span data-icon="arrowDown" data-icon-size="16"></span></button>
+                <button type="button" class="btn btn-sm" data-adb-key="settings" data-focusable>Set</button>
+              </div>
+            </div>
+
+            <!-- HDMI Inputs & App Launcher -->
+            <div class="stat-box">
+              <div class="stat-label" style="margin-bottom: 8px;">HDMI Inputs</div>
+              <div class="btn-row" style="margin-bottom: 12px;">
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi1" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 1</button>
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi2" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 2</button>
+                <button type="button" class="btn btn-sm" data-adb-input="hdmi3" data-focusable><span data-icon="hdmi" data-icon-size="14"></span>HDMI 3</button>
+              </div>
+              <div class="stat-label" style="margin-bottom: 8px;">App Launcher</div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-sm" data-adb-app="youtube" data-focusable>YouTube</button>
+                <button type="button" class="btn btn-sm" data-adb-app="netflix" data-focusable>Netflix</button>
+                <button type="button" class="btn btn-sm" data-adb-app="spotify" data-focusable>Spotify</button>
+                <button type="button" class="btn btn-sm" data-adb-app="smarttube" data-focusable>SmartTube</button>
+                <button type="button" class="btn btn-sm btn-primary" data-adb-app="macy" data-focusable>Open MACY</button>
+              </div>
+            </div>
+
+            <!-- Keyboard Typing -->
+            <div class="stat-box">
+              <div class="stat-label" style="margin-bottom: 8px;"><span data-icon="keyboard" data-icon-size="13"></span> Type on TV Keyboard</div>
+              <form id="adb-type-form" style="display: flex; flex-direction: column; gap: 8px;">
+                <input id="adb-type-input" class="input" type="text" placeholder="Type search text for TV..." data-focusable>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-sm" data-submit="false" data-focusable>Send Text</button>
+                  <button type="button" id="adb-type-enter" class="btn btn-sm btn-primary" data-focusable>Send + Enter</button>
+                </div>
+              </form>
+              <div id="adb-shot-wrap" class="hidden" style="margin-top: 10px; border: 1px solid var(--border-main); background: var(--bg-inset);">
+                <img id="adb-shot-img" alt="Macy TV Screenshot" style="width: 100%; display: block;">
+              </div>
+            </div>
           </div>
         </div>
       </section>

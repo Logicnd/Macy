@@ -8,6 +8,7 @@ const SHELL = [
   '/shared/theme.css',
   '/shared/icons.js',
   '/shared/api.js',
+  '/shared/auth-gate.js',
 ];
 
 self.addEventListener('install', (event) => {

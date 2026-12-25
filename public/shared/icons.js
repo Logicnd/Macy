@@ -35,6 +35,15 @@ const PATHS = {
   minus: '<line x1="5" y1="12" x2="19" y2="12"/>',
   home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   remote: '<rect x="7" y="2" width="10" height="20" rx="1"/><circle cx="12" cy="8" r="2"/><line x1="10" y1="14" x2="14" y2="14"/><line x1="10" y1="18" x2="14" y2="18"/>',
+  keyboard: '<rect x="2" y="5" width="20" height="14"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  arrowUp: '<polyline points="18 15 12 9 6 15"/>',
+  arrowDown: '<polyline points="6 9 12 15 18 9"/>',
+  arrowLeft: '<polyline points="15 18 9 12 15 6"/>',
+  arrowRight: '<polyline points="9 18 15 12 9 6"/>',
+  back: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  apps: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+  hdmi: '<polygon points="3 8 21 8 21 15 18 18 6 18 3 15 3 8"/><line x1="7" y1="12" x2="17" y2="12"/>',
 };
 
 export function icon(name, size = 18, extraClass = '') {

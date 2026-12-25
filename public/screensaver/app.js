@@ -1,4 +1,5 @@
 import { api } from '/shared/api.js';
+import { ensureUnlocked } from '/shared/auth-gate.js';
 
 function tickClock() {
   const now = new Date();
@@ -17,6 +18,7 @@ function tickClock() {
 async function init() {
   tickClock();
   setInterval(tickClock, 1000);
+  await ensureUnlocked();
 
   let intervalSec = 15;
   try {

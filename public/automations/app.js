@@ -1,5 +1,6 @@
 import { hydrateIcons, icon } from '/shared/icons.js';
 import { api, showToast, escapeHtml } from '/shared/api.js';
+import { ensureUnlocked } from '/shared/auth-gate.js';
 import { initTvNav } from '/shared/tv-nav.js';
 
 hydrateIcons();
@@ -135,5 +136,7 @@ api('/api/health').then((h) => {
   document.getElementById('version-tag').textContent = h.version;
 }).catch(() => {});
 
-loadAll().catch((err) => showToast(err.message));
-initTvNav({ enableIdleScreensaver: false });
+ensureUnlocked().then(() => {
+  loadAll().catch((err) => showToast(err.message));
+  initTvNav({ enableIdleScreensaver: false });
+});

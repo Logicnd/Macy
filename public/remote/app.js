@@ -43,14 +43,14 @@ async function checkAuth() {
 document.getElementById('pair-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const pin = document.getElementById('pin-input').value.trim();
-  const deviceName = document.getElementById('dev-name').value.trim() || 'Phone Remote';
   const errBox = document.getElementById('pair-error');
   errBox.classList.add('hidden');
   try {
-    const res = await api('/api/auth/pair', { method: 'POST', body: { pin, deviceName } });
+    const res = await api('/api/auth/pair', { method: 'POST', body: { pin } });
     if (res.token) {
       setToken(res.token);
-      showToast('Paired successfully.');
+      showToast('Unlocked.');
+      startEvents();
       checkAuth();
     }
   } catch (err) {
@@ -142,5 +142,70 @@ document.getElementById('r-url-form').addEventListener('submit', async (e) => {
   }
 });
 
-subscribeEvents({ tv_state: renderState });
-checkAuth();
+document.getElementById('r-adb-connect').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/tv/adb/connect', { method: 'POST' });
+    showToast(r.message || r.status);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.querySelectorAll('[data-r-key]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/key', { method: 'POST', body: { key: btn.getAttribute('data-r-key') } });
+      if (!r.ok) showToast(r.message || 'ADB key failed.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+});
+
+document.querySelectorAll('[data-r-input]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/input', { method: 'POST', body: { input: btn.getAttribute('data-r-input') } });
+      showToast(r.message || 'Input switched.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+});
+
+document.querySelectorAll('[data-r-app]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/app', { method: 'POST', body: { app: btn.getAttribute('data-r-app') } });
+      showToast(r.message || 'App launched.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+});
+
+document.getElementById('r-type-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('r-type-input');
+  const text = input.value.trim();
+  if (!text) return;
+  try {
+    const r = await api('/api/tv/type', { method: 'POST', body: { text, submit: true } });
+    showToast(r.message || 'Sent.');
+    if (r.ok) input.value = '';
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+let eventSource = null;
+function startEvents() {
+  if (eventSource) {
+    eventSource.close();
+  }
+  eventSource = subscribeEvents({ tv_state: renderState });
+}
+
+checkAuth().then(() => {
+  if (getToken()) startEvents();
+});

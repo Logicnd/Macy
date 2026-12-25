@@ -45,7 +45,9 @@ export async function api(path, options = {}) {
 }
 
 export function subscribeEvents(handlers = {}) {
-  const source = new EventSource('/api/events');
+  const token = getToken();
+  const url = token ? `/api/events?token=${encodeURIComponent(token)}` : '/api/events';
+  const source = new EventSource(url);
   for (const [event, fn] of Object.entries(handlers)) {
     source.addEventListener(event, (e) => {
       try {
@@ -56,6 +58,13 @@ export function subscribeEvents(handlers = {}) {
     });
   }
   return source;
+}
+
+export function withTokenUrl(path) {
+  const token = getToken();
+  if (!token) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}token=${encodeURIComponent(token)}`;
 }
 
 export function formatTime(sec) {
