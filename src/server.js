@@ -415,6 +415,31 @@ export function createMacyServer(configOverrides = {}) {
           res.end(shot.buffer);
           return;
         }
+        if (method === 'GET' && pathname === '/api/tv/info') {
+          return sendJson(res, 200, await tv.getTvInfo());
+        }
+        if (method === 'POST' && pathname === '/api/tv/brightness') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.setBrightness(body.level));
+        }
+        if (method === 'POST' && pathname === '/api/tv/stay-awake') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.setStayAwake(Boolean(body.enabled)));
+        }
+        if (method === 'POST' && pathname === '/api/tv/youtube') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.searchYoutube(body.query));
+        }
+        if (method === 'POST' && pathname === '/api/tv/kill-app') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.forceStopApp(body.pkg));
+        }
+        if (method === 'POST' && pathname === '/api/tv/soft-sleep') {
+          return sendJson(res, 200, await tv.softSleep());
+        }
+        if (method === 'POST' && pathname === '/api/tv/reboot') {
+          return sendJson(res, 200, await tv.rebootTv());
+        }
 
         // Queue
         if (method === 'POST' && pathname === '/api/queue') {

@@ -89,6 +89,34 @@ export function parseForegroundApp(dumpsysOutput) {
   return fallback ? fallback[1] : null;
 }
 
+export function extractPackageName(foregroundApp) {
+  if (!foregroundApp || typeof foregroundApp !== 'string') return null;
+  const pkg = foregroundApp.split('/')[0].trim();
+  return /^[a-zA-Z0-9._]+$/.test(pkg) ? pkg : null;
+}
+
+export function parseMediaVolume(output) {
+  const match = String(output || '').match(/volume\s+is\s+(\d+)\s+in\s+range\s+\[(\d+)\.\.(\d+)\]/i);
+  if (!match) return null;
+  const raw = Number(match[1]);
+  const min = Number(match[2]);
+  const max = Number(match[3]);
+  const span = Math.max(1, max - min);
+  const percent = Math.max(0, Math.min(100, Math.round(((raw - min) / span) * 100)));
+  return { raw, min, max, percent };
+}
+
+export function buildYoutubeSearchUrl(query) {
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(String(query || '').trim())}`;
+}
+
+const PROTECTED_PACKAGES = new Set([
+  'com.google.android.tvlauncher',
+  'com.google.android.apps.tv.launcherx',
+  'com.android.systemui',
+  'com.android.tv.settings',
+]);
+
 export class AdbClient {
   constructor({ ip, port = 5555 } = {}) {
     this.ip = ip;
@@ -353,6 +381,150 @@ export class AdbClient {
 
   async stopMedia() {
     return this.sendKey('media_stop');
+  }
+
+  async getVolume() {
+    const err = await this._requireConnected();
+    if (err) return err;
+    try {
+      const { stdout } = await this._run(['-s', this.target, 'shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--get']);
+      const parsed = parseMediaVolume(stdout);
+      if (!parsed) return { ok: false, message: 'Could not parse TV volume output.' };
+      return { ok: true, method: 'adb', ...parsed };
+    } catch (e) {
+      return { ok: false, message: `ADB getVolume failed: ${e.message}` };
+    }
+  }
+
+  async setVolume(percent) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const clamped = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    const cur = await this.getVolume().catch(() => null);
+    const max = cur && cur.ok ? cur.max : 100;
+    const scaled = Math.max(0, Math.min(max, Math.round((clamped / 100) * max)));
+    await this._run(['-s', this.target, 'shell', 'cmd', 'media_session', 'volume', '--stream', '3', '--set', String(scaled)]);
+    return { ok: true, method: 'adb', volume: clamped, raw: scaled, max, message: `Volume set to ${clamped}% via ADB.` };
+  }
+
+  async getBrightness() {
+    const err = await this._requireConnected();
+    if (err) return err;
+    try {
+      const { stdout } = await this._run(['-s', this.target, 'shell', 'settings', 'get', 'system', 'screen_brightness']);
+      const raw = Number(String(stdout || '').trim());
+      if (!Number.isFinite(raw)) return { ok: false, message: 'Brightness unavailable.' };
+      const percent = Math.max(0, Math.min(100, Math.round((raw / 255) * 100)));
+      return { ok: true, method: 'adb', raw, percent };
+    } catch (e) {
+      return { ok: false, message: `ADB getBrightness failed: ${e.message}` };
+    }
+  }
+
+  async setBrightness(percent) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const clamped = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    const raw = Math.round((clamped / 100) * 255);
+    await this._run(['-s', this.target, 'shell', 'settings', 'put', 'system', 'screen_brightness', String(raw)]);
+    return { ok: true, method: 'adb', brightness: clamped, raw, message: `Brightness set to ${clamped}% (raw ${raw}/255).` };
+  }
+
+  async setStayAwake(enabled) {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const value = enabled ? '3' : '0';
+    await this._run(['-s', this.target, 'shell', 'settings', 'put', 'global', 'stay_on_while_plugged_in', value]);
+    return {
+      ok: true,
+      method: 'adb',
+      stayAwake: Boolean(enabled),
+      message: enabled ? 'Stay Awake enabled (stay_on_while_plugged_in=3).' : 'Stay Awake disabled (0).',
+    };
+  }
+
+  async searchYoutube(query) {
+    const q = String(query || '').trim();
+    if (!q) return { ok: false, message: 'Search query cannot be empty.' };
+    const url = buildYoutubeSearchUrl(q);
+    const res = await this.openUrl(url);
+    return res.ok ? { ...res, query: q, message: `Opened YouTube search for "${q}".` } : res;
+  }
+
+  async forceStopApp(explicitPkg = '') {
+    const err = await this._requireConnected();
+    if (err) return err;
+    let pkg = String(explicitPkg || '').trim();
+    if (!pkg) {
+      const st = await this.getStatus({ includeDetails: true });
+      pkg = extractPackageName(st.foregroundApp);
+      if (!pkg) return { ok: false, message: 'Could not detect current foreground app.' };
+      if (PROTECTED_PACKAGES.has(pkg)) {
+        return { ok: false, message: `Refusing to force-stop protected system app: ${pkg}.` };
+      }
+    } else if (!/^[a-zA-Z0-9._]+$/.test(pkg)) {
+      return { ok: false, message: `Invalid package name: ${pkg}` };
+    }
+    await this._run(['-s', this.target, 'shell', 'am', 'force-stop', pkg]);
+    return { ok: true, method: 'adb', packageName: pkg, message: `Force-stopped ${pkg}.` };
+  }
+
+  async softSleep() {
+    const err = await this._requireConnected();
+    if (err) return err;
+    try {
+      await this._run(['-s', this.target, 'shell', 'input', 'keyevent', 'KEYCODE_VOLUME_MUTE']);
+    } catch {
+      // continue to screensaver
+    }
+    try {
+      await this._run(['-s', this.target, 'shell', 'cmd', 'dreams', 'start-dreaming']);
+      return { ok: true, method: 'adb', mode: 'ambient', message: 'Muted TV and started Ambient Screensaver (Wi-Fi stays alive).' };
+    } catch {
+      await this._run(['-s', this.target, 'shell', 'input', 'keyevent', 'KEYCODE_SLEEP']);
+      return { ok: true, method: 'adb', mode: 'sleep', message: 'Muted TV and sent KEYCODE_SLEEP (dreams service unavailable).' };
+    }
+  }
+
+  async reboot() {
+    const err = await this._requireConnected();
+    if (err) return err;
+    await this._run(['-s', this.target, 'reboot'], { timeout: 10000 });
+    this.lastStatus = 'disconnected';
+    return { ok: true, method: 'adb', message: 'Reboot command sent to Macy TV. Reconnects automatically once booted.' };
+  }
+
+  async getTvInfo() {
+    const err = await this._requireConnected();
+    if (err) return err;
+    const safeProp = async (args) => {
+      try {
+        const { stdout } = await this._run(['-s', this.target, 'shell', ...args], { timeout: 3500 });
+        return String(stdout || '').trim() || null;
+      } catch {
+        return null;
+      }
+    };
+    const [model, androidVersion, uptime, vol, bright, st] = await Promise.all([
+      safeProp(['getprop', 'ro.product.model']),
+      safeProp(['getprop', 'ro.build.version.release']),
+      safeProp(['uptime', '-p']),
+      this.getVolume().catch(() => null),
+      this.getBrightness().catch(() => null),
+      this.getStatus({ includeDetails: true }),
+    ]);
+    return {
+      ok: true,
+      method: 'adb',
+      target: this.target,
+      model: model || 'Unknown',
+      androidVersion: androidVersion || 'Unknown',
+      uptime: uptime || 'Unknown',
+      volume: vol?.ok ? vol.percent : null,
+      brightness: bright?.ok ? bright.percent : null,
+      foregroundApp: st.foregroundApp,
+      displayPower: st.displayPower,
+    };
   }
 
   async switchInput(input) {

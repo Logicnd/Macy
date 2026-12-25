@@ -343,6 +343,78 @@ export class TvController extends EventEmitter {
     return this.adb.screenshot();
   }
 
+  async setBrightness(level) {
+    if (this.mockTv) {
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+      return { ok: true, method: 'mock', brightness: clamped, message: `Mock brightness set to ${clamped}%.` };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.setBrightness(level);
+  }
+
+  async setStayAwake(enabled) {
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', stayAwake: Boolean(enabled), message: `Mock Stay Awake ${enabled ? 'enabled' : 'disabled'}.` };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.setStayAwake(enabled);
+  }
+
+  async searchYoutube(query) {
+    if (this.mockTv) {
+      return { ok: true, method: 'mock', query, message: `Mock YouTube search for "${query}".` };
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      return this.adb.searchYoutube(query);
+    }
+    if (this.atvRemote && this.atvRemote.connected) {
+      const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(String(query || '').trim())}`;
+      return this.atvRemote.launchAppUrl(url);
+    }
+    return { ok: false, fallback: true, supported: false, message: 'Connect ADB or Remote v2 to search YouTube on TV.' };
+  }
+
+  async forceStopApp(pkg) {
+    if (this.mockTv) return { ok: true, method: 'mock', packageName: pkg || 'com.macy.mock', message: 'Mock app force-stopped.' };
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.forceStopApp(pkg);
+  }
+
+  async softSleep() {
+    if (this.mockTv) return { ok: true, method: 'mock', mode: 'ambient', message: 'Mock soft sleep activated.' };
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    const r = await this.adb.softSleep();
+    if (r.ok) this.realState.muted = true;
+    this._emitState();
+    return r;
+  }
+
+  async rebootTv() {
+    if (this.mockTv) return { ok: true, method: 'mock', message: 'Mock TV reboot simulated.' };
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    const r = await this.adb.reboot();
+    this._emitState();
+    return r;
+  }
+
+  async getTvInfo() {
+    if (this.mockTv) {
+      return {
+        ok: true,
+        method: 'mock',
+        model: 'TCL Smart TV Pro (Mock)',
+        androidVersion: '12',
+        uptime: 'up 1 hour',
+        volume: this.mockTv.volume,
+        brightness: 75,
+        foregroundApp: 'com.macy.mock/Dashboard',
+        displayPower: 'ON',
+      };
+    }
+    if (!this.adb) return { ok: false, message: 'ADB unavailable.' };
+    return this.adb.getTvInfo();
+  }
+
   async discover() {
     this.lastError = null;
     if (this.mockTv) {
@@ -766,6 +838,14 @@ export class TvController extends EventEmitter {
       this.realState.volume = clamped;
       this._emitState();
       return { ...r, state: this.getState() };
+    }
+    if (this.adb && this.adb.lastStatus === 'device') {
+      const r = await this.adb.setVolume(clamped);
+      if (r.ok) {
+        this.realState.volume = clamped;
+        this._emitState();
+        return { ...r, state: this.getState() };
+      }
     }
     const device = await this._ensureRealDevice();
     await sendSoapAction(device.renderingControlUrl, RENDERING_CONTROL_SERVICE, 'SetVolume', buildSetVolumePayload(clamped));

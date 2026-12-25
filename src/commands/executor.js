@@ -108,6 +108,26 @@ export async function executeCommand(rawText, ctx) {
           data: { url: '/api/tv/screenshot' },
         };
       }
+      case 'youtube_search': {
+        const res = await tv.searchYoutube(parsed.params.query);
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_kill_app': {
+        const res = await tv.forceStopApp();
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_reboot': {
+        const res = await tv.rebootTv();
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_brightness': {
+        const res = await tv.setBrightness(parsed.params.level);
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_soft_sleep': {
+        const res = await tv.softSleep();
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
       case 'discover_tv': {
         const res = await tv.discover();
         return {

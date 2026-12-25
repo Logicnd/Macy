@@ -126,4 +126,17 @@ test('parses ADB app launch, typing, D-pad keys, and screenshot', () => {
   assert.equal(key.params.key, 'home');
 
   assert.equal(parseCommand('screenshot').intent, 'tv_screenshot');
+
+  const ytSearch = parseCommand('youtube lofi beats');
+  assert.equal(ytSearch.intent, 'youtube_search');
+  assert.equal(ytSearch.params.query, 'lofi beats');
+
+  assert.equal(parseCommand('kill app').intent, 'tv_kill_app');
+  assert.equal(parseCommand('reboot tv').intent, 'tv_reboot');
+
+  const br = parseCommand('brightness 65');
+  assert.equal(br.intent, 'tv_brightness');
+  assert.equal(br.params.level, 65);
+
+  assert.equal(parseCommand('soft sleep').intent, 'tv_soft_sleep');
 });

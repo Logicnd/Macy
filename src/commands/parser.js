@@ -95,6 +95,31 @@ export function parseCommand(rawText) {
     return { intent: 'tv_screenshot', params: {}, raw, source: 'rules', confidence: 0.92 };
   }
 
+  // Direct OS-level ADB actions
+  const ytSearchMatch = raw.match(/^(?:(?:hey\s+|ok\s+|okay\s+)?macy[,:\s]+)?(?:search\s+youtube|youtube(?:\s+search)?)\s+(.+)$/i);
+  if (ytSearchMatch) {
+    return { intent: 'youtube_search', params: { query: ytSearchMatch[1].trim() }, raw, source: 'rules', confidence: 0.93 };
+  }
+  if (/^(?:kill\s+(?:the\s+)?app|force\s*stop(?:\s+app)?|close\s+(?:the\s+)?app)$/.test(normalized)) {
+    return { intent: 'tv_kill_app', params: {}, raw, source: 'rules', confidence: 0.93 };
+  }
+  if (/^(?:reboot|restart)(?:\s+(?:the\s+)?)?tv$/.test(normalized)) {
+    return { intent: 'tv_reboot', params: {}, raw, source: 'rules', confidence: 0.93 };
+  }
+  const brightMatch = normalized.match(/^(?:set\s+)?brightness(?:\s+to)?\s+(\d{1,3})\s*%?$/);
+  if (brightMatch) {
+    return {
+      intent: 'tv_brightness',
+      params: { level: Math.max(0, Math.min(100, Number(brightMatch[1]))) },
+      raw,
+      source: 'rules',
+      confidence: 0.94,
+    };
+  }
+  if (/^(?:soft\s*sleep|ambient(?:\s+mode)?|screen\s*off)$/.test(normalized)) {
+    return { intent: 'tv_soft_sleep', params: {}, raw, source: 'rules', confidence: 0.92 };
+  }
+
   // Discovery / status
   if (/^(?:discover|find|scan)(?:\s+(?:the\s+)?)?(?:tv|dlna|devices?)$/.test(normalized)) {
     return { intent: 'discover_tv', params: {}, raw, source: 'rules', confidence: 0.9 };

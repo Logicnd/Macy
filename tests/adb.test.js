@@ -8,6 +8,9 @@ import {
   validatePairArgs,
   parseAdbDevices,
   parseForegroundApp,
+  extractPackageName,
+  parseMediaVolume,
+  buildYoutubeSearchUrl,
 } from '../src/tv/adb.js';
 
 test('maps friendly keys and apps cleanly', () => {
@@ -60,4 +63,31 @@ test('validates wireless debugging pair port and PIN', () => {
   assert.equal(validatePairArgs('abc', '482910').ok, false);
   assert.equal(validatePairArgs(37123, '12').ok, false);
   assert.equal(validatePairArgs(37123, 'abcdef').ok, false);
+});
+
+test('parses media volume, package name, and YouTube search URL', () => {
+  assert.deepEqual(parseMediaVolume('volume is 14 in range [0..100]'), {
+    raw: 14,
+    min: 0,
+    max: 100,
+    percent: 14,
+  });
+  assert.deepEqual(parseMediaVolume('volume is 8 in range [0..16]'), {
+    raw: 8,
+    min: 0,
+    max: 16,
+    percent: 50,
+  });
+  assert.equal(parseMediaVolume('no volume here'), null);
+
+  assert.equal(
+    extractPackageName('com.google.android.youtube.tv/dev.cobalt.app.MainActivity'),
+    'com.google.android.youtube.tv'
+  );
+  assert.equal(extractPackageName(null), null);
+
+  assert.equal(
+    buildYoutubeSearchUrl('lofi beats 24/7'),
+    'https://www.youtube.com/results?search_query=lofi%20beats%2024%2F7'
+  );
 });
