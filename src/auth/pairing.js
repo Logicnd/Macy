@@ -90,16 +90,18 @@ export class PairingService {
   getAuthStatus(req) {
     const ip = normalizeIp(req.socket?.remoteAddress || '');
     const isLocalhost = isLoopbackAddress(ip);
+    const isTvConsole = Boolean(this.config.tvIp) && ip === normalizeIp(this.config.tvIp);
     const isLan = isLanAddress(ip);
     const token = this.extractToken(req);
     const paired = this.hasValidToken(token);
     return {
       ip,
       isLocalhost,
+      isTvConsole,
       isLan,
       paired,
-      authorized: isLocalhost || (isLan && paired),
-      pin: isLocalhost ? this.pin : null,
+      authorized: isLocalhost || isTvConsole || (isLan && paired),
+      pin: isLocalhost || isTvConsole ? this.pin : null,
       pairedDevices: this.tokens.map((t) => ({ id: t.id, deviceName: t.deviceName, pairedAt: t.pairedAt })),
     };
   }
