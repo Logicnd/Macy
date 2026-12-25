@@ -1,7 +1,7 @@
 {
   "name": "macy",
-  "version": "0.1.0",
-  "macyVersion": "0.1.0.0",
+  "version": "0.1.1",
+  "macyVersion": "0.1.1.0",
   "description": "Local-first JARVIS dashboard, DLNA caster, media library, and phone remote for TCL Smart TV Pro.",
   "type": "module",
   "main": "src/server.js",

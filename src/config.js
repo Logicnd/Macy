@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const APP_VERSION = '0.1.0.0';
+export const APP_VERSION = '0.1.1.0';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -111,6 +111,11 @@ export function loadConfig(overrides = {}) {
         : parseBool(env.OLLAMA_ENABLED, false),
     ollamaUrl: (overrides.ollamaUrl ?? env.OLLAMA_URL ?? 'http://127.0.0.1:11434').replace(/\/+$/, ''),
     ollamaModel: overrides.ollamaModel ?? env.OLLAMA_MODEL ?? 'qwen2.5:1.5b',
+    routerQosProvider: String(overrides.routerQosProvider ?? env.ROUTER_QOS_PROVIDER ?? '').trim().toLowerCase(),
+    routerQosUrl: String(overrides.routerQosUrl ?? env.ROUTER_QOS_URL ?? '').trim(),
+    routerQosToken: String(overrides.routerQosToken ?? env.ROUTER_QOS_TOKEN ?? '').trim(),
+    routerQosUser: String(overrides.routerQosUser ?? env.ROUTER_QOS_USER ?? '').trim(),
+    routerQosPass: String(overrides.routerQosPass ?? env.ROUTER_QOS_PASS ?? '').trim(),
     rootDir: ROOT_DIR,
     dataDir: overrides.dataDir ?? DATA_DIR,
     publicDir: PUBLIC_DIR,

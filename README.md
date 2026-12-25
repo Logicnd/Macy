@@ -1,4 +1,4 @@
-# MACY v0.1.0.0
+# MACY v0.1.1.0
 
 Raw, local-first JARVIS dashboard, DLNA caster, media library, and installable phone remote for **Macy TV** (TCL Smart TV Pro, `192.168.1.244`, MAC `4c:6b:b8:e6:2c:75`).
 
