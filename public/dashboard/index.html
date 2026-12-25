@@ -18,6 +18,7 @@
       <div class="mode-switch" role="group" aria-label="View density">
         <button type="button" id="btn-mode-simple" class="mode-btn active" data-focusable>Simple</button>
         <button type="button" id="btn-mode-nerd" class="mode-btn" data-focusable>Nerd</button>
+        <button type="button" id="btn-stealth" class="mode-btn" data-focusable title="Discreet low-profile mode (Shift+S)">Stealth</button>
       </div>
     </div>
     <nav class="nav-tabs" aria-label="Main navigation">
@@ -33,7 +34,7 @@
       <span class="tag" id="atv-status-tag">REMOTE: --</span>
       <span class="tag" id="cast-status-tag">CAST: --</span>
       <span class="tag tag-mock hidden" id="mock-tag">MOCK</span>
-      <span class="tag tag-info hidden" id="pin-tag">PIN: ------</span>
+      <span class="tag tag-info hidden stealth-blur" id="pin-tag">PIN: ------</span>
       <button type="button" id="btn-rotate-pin" class="btn btn-sm hidden" data-focusable>New PIN</button>
       <button type="button" id="btn-revoke-all" class="btn btn-sm btn-danger hidden" data-focusable>Kick All</button>
       <button type="button" id="btn-lock" class="btn btn-sm hidden" data-focusable><span data-icon="lock" data-icon-size="13"></span>Lock</button>
@@ -47,7 +48,7 @@
         <summary class="panel-header" data-focusable>
           <span class="panel-title"><span data-icon="apps" data-icon-size="14"></span>Macy TV Remote</span>
           <span class="summary-right">
-            <span class="mono dim" id="adb-fg-app">App: --</span>
+            <span class="mono dim stealth-blur" id="adb-fg-app">App: --</span>
             <span class="chev" data-icon="chevron" data-icon-size="15"></span>
           </span>
         </summary>
@@ -57,6 +58,7 @@
               <button type="button" id="btn-adb-connect" class="btn btn-sm btn-good" data-focusable><span data-icon="refresh" data-icon-size="13"></span>Connect TV</button>
               <button type="button" id="btn-cast-connect" class="btn btn-sm" data-focusable><span data-icon="cast" data-icon-size="13"></span>Cast</button>
               <button type="button" id="btn-adb-shot" class="btn btn-sm" data-focusable><span data-icon="camera" data-icon-size="13"></span>Screenshot</button>
+              <button type="button" id="btn-shot-live" class="btn btn-sm" data-focusable>Live 3s</button>
             </div>
             <span class="mono dim" id="tv-cap-note" style="font-size: 0.75rem;">Failover: ADB &rarr; Remote v2 &rarr; Cast v2 &rarr; DLNA</span>
           </div>
@@ -145,7 +147,7 @@
         </summary>
         <div class="panel-body">
           <div style="margin-bottom: 8px;">
-            <div style="font-size: 1.02rem; font-weight: 700;" id="np-title">Nothing playing</div>
+            <div style="font-size: 1.02rem; font-weight: 700;" class="stealth-blur" id="np-title">Nothing playing</div>
             <div class="mono muted" id="np-sub" style="font-size: 0.8rem;">Idle</div>
           </div>
           <div style="margin-bottom: 8px;">
@@ -203,6 +205,7 @@
             <span class="mono" id="tv-bright-label" style="min-width: 38px; text-align: right; font-size: 0.82rem;">80%</span>
           </div>
           <div class="btn-row">
+            <button type="button" id="btn-quiet-mode" class="btn btn-sm btn-good" data-focusable>Quiet Mode</button>
             <button type="button" id="btn-kill-app" class="btn btn-sm btn-warn" data-focusable>Kill App</button>
             <button type="button" id="btn-soft-sleep" class="btn btn-sm" data-focusable>Soft Sleep</button>
             <button type="button" id="btn-stay-awake-on" class="btn btn-sm" data-focusable>Stay Awake ON</button>
@@ -281,6 +284,34 @@
               </div>
               <pre id="raw-state-out" class="term-output">{}</pre>
             </div>
+
+            <!-- Macro Runner -->
+            <div class="deck-block">
+              <div class="stat-label" style="margin-bottom: 6px;">Multi-Step Macro Runner</div>
+              <form id="macro-form" class="btn-row" style="margin-bottom: 6px;">
+                <input id="macro-input" class="input input-grow mono" type="text" placeholder="vol:10; bright:15; wait:300; softsleep" data-focusable>
+                <button type="submit" class="btn btn-sm btn-primary" data-focusable>Run Macro</button>
+              </form>
+              <div class="btn-row" style="margin-bottom: 6px;">
+                <button type="button" class="btn btn-sm mono" data-macro-preset="vol:0; bright:15; softsleep" data-focusable>Quiet</button>
+                <button type="button" class="btn btn-sm mono" data-macro-preset="kill; wait:250; key:home" data-focusable>Clean Home</button>
+                <button type="button" class="btn btn-sm mono" data-macro-preset="vol:30; bright:90; app:youtube" data-focusable>Cinema</button>
+              </div>
+              <pre id="macro-out" class="term-output">Macro steps: key:, wait:, app:, url:, type:, bright:, vol:, kill, softsleep</pre>
+            </div>
+
+            <!-- Live Logcat & Top Processes -->
+            <div class="deck-block">
+              <div class="toolbar-row">
+                <span class="stat-label">TV Logcat &amp; Processes</span>
+                <div class="btn-row">
+                  <button type="button" id="btn-logcat" class="btn btn-sm btn-primary" data-focusable>Logcat</button>
+                  <button type="button" id="btn-top" class="btn btn-sm" data-focusable>Top</button>
+                </div>
+              </div>
+              <input id="logcat-filter" class="input mono" type="text" placeholder="Filter logcat (optional)..." style="width: 100%; margin-bottom: 6px;" data-focusable>
+              <pre id="diag-out" class="term-output">Click Logcat or Top to inspect Macy TV...</pre>
+            </div>
           </div>
         </div>
       </details>
@@ -290,14 +321,14 @@
         <summary class="panel-header" data-focusable>
           <span class="panel-title"><span data-icon="tv" data-icon-size="14"></span>Pair TV, Network &amp; Scenes</span>
           <span class="summary-right">
-            <span class="mono dim" id="tv-target">192.168.1.244</span>
+            <span class="mono dim stealth-blur" id="tv-target">192.168.1.244</span>
             <span class="chev" data-icon="chevron" data-icon-size="15"></span>
           </span>
         </summary>
         <div class="panel-body">
           <div class="url-bar" style="margin-bottom: 8px;">
             <span class="stat-label">LAN</span>
-            <span class="url-bar-code" id="lan-url-text">http://192.168.1.194:8765/</span>
+            <span class="url-bar-code stealth-blur" id="lan-url-text">http://192.168.1.194:8765/</span>
             <button type="button" id="btn-copy-url" class="btn btn-sm" data-focusable>Copy</button>
             <a class="btn btn-sm btn-primary" href="/remote/" data-focusable>Remote</a>
           </div>

@@ -702,6 +702,130 @@ function bindControls() {
     }
   });
 
+  // Discreet Stealth Mode + keyboard shortcuts (Shift+S = Stealth, Shift+L = Lock)
+  const stealthBtn = document.getElementById('btn-stealth');
+  function applyStealth(enabled) {
+    document.body.classList.toggle('stealth', enabled);
+    stealthBtn.classList.toggle('stealth-on', enabled);
+    document.title = enabled ? 'Status - Console' : 'MACY - Dashboard';
+    try {
+      localStorage.setItem('macy_stealth', enabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }
+  stealthBtn.addEventListener('click', () => {
+    applyStealth(!document.body.classList.contains('stealth'));
+  });
+  try {
+    if (localStorage.getItem('macy_stealth') === '1') applyStealth(true);
+  } catch {
+    // ignore
+  }
+  document.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.shiftKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      applyStealth(!document.body.classList.contains('stealth'));
+    } else if (e.shiftKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      lockSession();
+    }
+  });
+
+  // Live 3s TV Screenshot preview toggle
+  let liveShotTimer = null;
+  const liveShotBtn = document.getElementById('btn-shot-live');
+  function grabShot() {
+    const wrap = document.getElementById('adb-shot-wrap');
+    const img = document.getElementById('adb-shot-img');
+    img.onerror = () => {
+      wrap.classList.add('hidden');
+      showToast('Live screenshot failed. Check ADB connection.');
+    };
+    img.onload = () => wrap.classList.remove('hidden');
+    img.src = withTokenUrl(`/api/tv/screenshot?t=${Date.now()}`);
+  }
+  liveShotBtn.addEventListener('click', () => {
+    if (liveShotTimer) {
+      clearInterval(liveShotTimer);
+      liveShotTimer = null;
+      liveShotBtn.classList.remove('btn-good');
+      liveShotBtn.textContent = 'Live 3s';
+      return;
+    }
+    liveShotBtn.classList.add('btn-good');
+    liveShotBtn.textContent = 'Live ON';
+    grabShot();
+    liveShotTimer = setInterval(grabShot, 3000);
+  });
+  window.addEventListener('beforeunload', () => {
+    if (liveShotTimer) clearInterval(liveShotTimer);
+  });
+
+  // Quiet Mode 1-tap macro
+  document.getElementById('btn-quiet-mode').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/tv/macro', { method: 'POST', body: { script: 'vol:0; bright:15; softsleep' } });
+      showToast(r.message || 'Quiet Mode executed.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  // Macro Runner
+  async function runMacro(script) {
+    const out = document.getElementById('macro-out');
+    const s = String(script || '').trim();
+    if (!s) return;
+    out.textContent = `Running: ${s}...`;
+    try {
+      const r = await api('/api/tv/macro', { method: 'POST', body: { script: s } });
+      const lines = (r.steps || []).map((st) => `${st.ok ? 'OK  ' : 'FAIL'} ${st.step} -> ${st.detail}`);
+      out.textContent = `${r.message || 'Done'}\n${lines.join('\n')}`;
+      showToast(r.message || 'Macro finished.');
+    } catch (err) {
+      out.textContent = `Error: ${err.message}`;
+    }
+  }
+  document.getElementById('macro-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    runMacro(document.getElementById('macro-input').value);
+  });
+  document.querySelectorAll('[data-macro-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const script = btn.getAttribute('data-macro-preset');
+      document.getElementById('macro-input').value = script;
+      runMacro(script);
+    });
+  });
+
+  // Live Logcat & Top Processes
+  document.getElementById('btn-logcat').addEventListener('click', async () => {
+    const out = document.getElementById('diag-out');
+    const filter = document.getElementById('logcat-filter').value.trim();
+    out.textContent = 'Reading logcat...';
+    try {
+      const q = new URLSearchParams({ lines: '80' });
+      if (filter) q.set('filter', filter);
+      const r = await api(`/api/tv/adb/logcat?${q.toString()}`);
+      out.textContent = r.ok ? (r.output || '(no matching lines)') : (r.message || 'Logcat unavailable.');
+    } catch (err) {
+      out.textContent = `Error: ${err.message}`;
+    }
+  });
+  document.getElementById('btn-top').addEventListener('click', async () => {
+    const out = document.getElementById('diag-out');
+    out.textContent = 'Reading top processes...';
+    try {
+      const r = await api('/api/tv/adb/top');
+      out.textContent = r.ok ? (r.output || '(empty)') : (r.message || 'Top unavailable.');
+    } catch (err) {
+      out.textContent = `Error: ${err.message}`;
+    }
+  });
+
   document.querySelectorAll('[data-scene]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-scene');

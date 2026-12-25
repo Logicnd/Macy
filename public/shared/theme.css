@@ -868,6 +868,44 @@ details[open] > summary .chev {
   flex: 1;
 }
 
+/* Discreet low-profile Stealth Mode */
+body.stealth {
+  --bg-base: #111214;
+  --bg-header: #151619;
+  --bg-panel: #181a1e;
+  --bg-inset: #0d0e10;
+  --bg-hover: #1f2228;
+  --border-main: #25272d;
+  --border-strong: #32353d;
+  --text-main: #a8aeb8;
+  --text-muted: #6c717b;
+  --text-dim: #525760;
+  --accent-blue: #2b4d6e;
+  --accent-blue-hover: #355e86;
+  --accent-amber: #7d6228;
+  --accent-green: #285c3a;
+  --accent-red: #6e292b;
+  --accent-cyan: #256473;
+}
+
+body.stealth .stealth-blur {
+  color: transparent !important;
+  text-shadow: 0 0 6px #6c717b;
+  user-select: none;
+}
+
+body.stealth .stealth-blur:hover,
+body.stealth .stealth-blur:focus {
+  color: inherit !important;
+  text-shadow: none;
+  user-select: text;
+}
+
+.mode-btn.stealth-on {
+  background-color: #285c3a;
+  color: #d6dde6;
+}
+
 @media (max-width: 768px) {
   body {
     font-size: 15px;
