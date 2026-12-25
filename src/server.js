@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { APP_VERSION, loadConfig } from './config.js';
 import { createStore } from './store.js';
 import { TvController } from './tv/controller.js';
+import { TvLiveStream } from './tv/live-stream.js';
 import { MediaLibrary, srtToVtt } from './media/library.js';
 import { CastService, streamFile } from './media/cast-service.js';
 import { streamTranscoded } from './media/transcode.js';
@@ -89,6 +90,7 @@ export function createMacyServer(configOverrides = {}) {
   store.ensureDir();
 
   const tv = new TvController(config, store);
+  const liveStream = new TvLiveStream({ tv });
   const library = new MediaLibrary(config, store);
   const cast = new CastService(config, tv, library);
   const weather = new WeatherService(config);
@@ -495,46 +497,13 @@ export function createMacyServer(configOverrides = {}) {
           if (!snapPath) return sendJson(res, 404, { ok: false, error: 'No captured TV snapshot yet.' });
           return serveFile(res, snapPath, 'image/jpeg');
         }
+        if (method === 'GET' && pathname === '/api/tv/live/status') {
+          return sendJson(res, 200, liveStream.getStats());
+        }
         if (method === 'GET' && pathname === '/api/tv/live.mjpeg') {
-          const fps = Math.max(0.5, Math.min(4, Number(url.searchParams.get('fps')) || 2));
+          const fps = Math.max(1, Math.min(30, Number(url.searchParams.get('fps')) || 15));
           const width = Math.max(480, Math.min(1280, Math.round(Number(url.searchParams.get('width')) || 960)));
-          const intervalMs = Math.round(1000 / fps);
-          const boundary = 'macyframe';
-
-          res.writeHead(200, {
-            'Content-Type': `multipart/x-mixed-replace; boundary=${boundary}`,
-            'Cache-Control': 'no-store, no-cache, must-revalidate',
-            Connection: 'keep-alive',
-          });
-
-          let closed = false;
-          let busy = false;
-          const sendFrame = async () => {
-            if (closed || busy) return;
-            busy = true;
-            try {
-              const frame = await tv.screenshotJpeg({ width, quality: 6 });
-              if (!closed && frame.ok && frame.buffer) {
-                res.write(
-                  `--${boundary}\r\nContent-Type: ${frame.mimeType}\r\nContent-Length: ${frame.buffer.length}\r\n\r\n`
-                );
-                res.write(frame.buffer);
-                res.write('\r\n');
-              }
-            } catch {
-              // ignore transient capture error
-            } finally {
-              busy = false;
-            }
-          };
-
-          sendFrame();
-          const timer = setInterval(sendFrame, intervalMs);
-          if (typeof timer.unref === 'function') timer.unref();
-          req.on('close', () => {
-            closed = true;
-            clearInterval(timer);
-          });
+          liveStream.subscribe(res, req, { fps, width });
           return;
         }
 
@@ -663,6 +632,7 @@ export function createMacyServer(configOverrides = {}) {
   const close = () =>
     new Promise((resolve) => {
       automations.stopScheduler();
+      liveStream.stop();
       tv.destroy();
       for (const client of sseClients) {
         try {
