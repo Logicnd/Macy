@@ -7,6 +7,170 @@ import { isTtsEnabled, setTtsEnabled, speakBrowser, createWakeWordListener } fro
 hydrateIcons();
 
 let currentTvState = null;
+let currentTrafficState = null;
+let selectedLagPreset = 'mild';
+
+function formatCountdown(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatPhaseSummary(sum) {
+  if (!sum || !sum.count) return 'No samples yet';
+  const ping = sum.avgPingMs !== null ? `${sum.avgPingMs}ms` : '--';
+  const jit = sum.avgJitterMs !== null ? `${sum.avgJitterMs}ms` : '--';
+  const br = sum.avgBitrateKbps !== null ? `${sum.avgBitrateKbps} kbps` : '0 kbps';
+  return `RTT ${ping} | Jit ${jit} | ${br}`;
+}
+
+function buildPolylinePoints(values, width = 600, height = 128, padY = 8) {
+  if (!values || values.length === 0) return '';
+  const valid = values.filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (valid.length === 0) return '';
+  const maxVal = Math.max(10, ...valid);
+  const usableH = height - padY * 2;
+  const stepX = values.length > 1 ? width / (values.length - 1) : width;
+  const pts = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    const x = Math.round(i * stepX * 10) / 10;
+    const y = Math.round((height - padY - (Math.min(v, maxVal) / maxVal) * usableH) * 10) / 10;
+    pts.push(`${x},${y}`);
+  }
+  return pts.join(' ');
+}
+
+function renderTrafficState(traffic) {
+  if (!traffic) return;
+  currentTrafficState = traffic;
+  if (traffic.preset) {
+    selectedLagPreset = traffic.preset;
+  }
+
+  const enabled = Boolean(traffic.enabled);
+  const presetLabel = traffic.presetDetail?.label || selectedLagPreset.toUpperCase();
+  const topTag = document.getElementById('lag-status-tag');
+  if (topTag) {
+    topTag.textContent = enabled ? `LAG: ON (${presetLabel.toUpperCase()})` : 'LAG: OFF';
+    topTag.className = `tag ${enabled ? 'tag-alert' : ''}`;
+  }
+
+  const badge = document.getElementById('lag-panel-badge');
+  if (badge) {
+    badge.textContent = enabled ? `ON - ${presetLabel.toUpperCase()}` : 'OFF';
+    badge.className = `tag ${enabled ? 'tag-alert' : ''}`;
+  }
+
+  const bar = document.getElementById('lag-bar');
+  if (bar) bar.classList.toggle('lag-active', enabled);
+
+  const btn = document.getElementById('btn-lag-toggle');
+  const btnLabel = document.getElementById('lag-btn-label');
+  if (btn && btnLabel) {
+    btn.classList.toggle('btn-lag-on', enabled);
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    btnLabel.textContent = enabled ? 'Lag Switch: ON' : 'Lag Switch: OFF';
+  }
+
+  document.querySelectorAll('[data-lag-preset]').forEach((el) => {
+    const p = el.getAttribute('data-lag-preset');
+    el.classList.toggle('active', p === selectedLagPreset);
+  });
+
+  const targetTag = document.getElementById('lag-target-tag');
+  if (targetTag && traffic.target) {
+    targetTag.textContent = `${traffic.target.ip} / ${traffic.target.mac}`;
+  }
+
+  const timerEl = document.getElementById('lag-timer-label');
+  if (timerEl) {
+    if (enabled && traffic.expiresAt) {
+      const remSec = Math.max(0, Math.ceil((Date.parse(traffic.expiresAt) - Date.now()) / 1000));
+      timerEl.textContent = `Auto-off in ${formatCountdown(remSec)}`;
+    } else {
+      timerEl.textContent = 'Auto-off: 10:00 cap';
+    }
+  }
+
+  const streamsTag = document.getElementById('lag-streams-tag');
+  if (streamsTag) {
+    const count = Number(traffic.activeTvStreams) || 0;
+    streamsTag.textContent = `STREAMS: ${count}`;
+    streamsTag.className = `tag ${count > 0 ? 'tag-info' : ''}`;
+  }
+
+  const qosTag = document.getElementById('lag-qos-tag');
+  if (qosTag && traffic.routerQos) {
+    qosTag.textContent = traffic.routerQos.active ? 'QOS: LIVE' : 'QOS: FALLBACK';
+    qosTag.className = `tag ${traffic.routerQos.active ? 'tag-online' : 'tag-mock'}`;
+    qosTag.title = traffic.routerQos.message || '';
+  }
+
+  const scopeNote = document.getElementById('lag-scope-note');
+  if (scopeNote && traffic.shapingScope) {
+    scopeNote.textContent = traffic.shapingScope.summary;
+    scopeNote.className = `notice ${enabled ? 'notice-warn' : ''}`;
+  }
+
+  const probe = traffic.probe;
+  if (probe) {
+    const probeMeta = document.getElementById('lag-probe-meta');
+    if (probeMeta) {
+      probeMeta.textContent = probe.reason || (probe.available ? 'Python sidecar active' : 'Graceful fallback');
+    }
+    const latest = probe.latest || {};
+    const pingEl = document.getElementById('lag-cur-ping');
+    const jitEl = document.getElementById('lag-cur-jitter');
+    const brEl = document.getElementById('lag-cur-bitrate');
+    if (pingEl) pingEl.textContent = typeof latest.pingMs === 'number' ? `${latest.pingMs} ms` : '-- ms';
+    if (jitEl) jitEl.textContent = typeof latest.jitterMs === 'number' ? `${latest.jitterMs} ms` : '-- ms';
+    if (brEl) {
+      const br = typeof traffic.currentBitrateKbps === 'number' ? traffic.currentBitrateKbps : (latest.bitrateKbps || 0);
+      brEl.textContent = `${br} kbps`;
+    }
+
+    const lossEl = document.getElementById('lag-loss-stat');
+    if (lossEl && traffic.stats) {
+      lossEl.textContent = `Shaped reqs: ${traffic.stats.shapedRequests || 0} | Loss sim stalls: ${traffic.stats.simulatedLossEvents || 0}`;
+    }
+
+    const samples = Array.isArray(probe.samples) ? probe.samples : [];
+    const pingPts = buildPolylinePoints(samples.map((s) => s.pingMs));
+    const jitPts = buildPolylinePoints(samples.map((s) => s.jitterMs));
+    const brPts = buildPolylinePoints(samples.map((s) => s.bitrateKbps));
+    document.getElementById('lag-line-ping')?.setAttribute('points', pingPts);
+    document.getElementById('lag-line-jitter')?.setAttribute('points', jitPts);
+    document.getElementById('lag-line-bitrate')?.setAttribute('points', brPts);
+
+    const bandsGroup = document.getElementById('lag-chart-bands');
+    if (bandsGroup) {
+      if (samples.length > 1) {
+        const step = 600 / (samples.length - 1);
+        const rects = [];
+        for (let i = 0; i < samples.length; i += 1) {
+          if (samples[i].phase === 'during') {
+            const x = Math.max(0, i * step - step / 2);
+            rects.push(`<rect x="${x.toFixed(1)}" y="0" width="${Math.max(2, step).toFixed(1)}" height="128" fill="#d83c3e" fill-opacity="0.13"></rect>`);
+          }
+        }
+        bandsGroup.innerHTML = rects.join('');
+      } else {
+        bandsGroup.innerHTML = '';
+      }
+    }
+
+    const sum = probe.summary || {};
+    const bEl = document.getElementById('lag-sum-before');
+    const dEl = document.getElementById('lag-sum-during');
+    const aEl = document.getElementById('lag-sum-after');
+    if (bEl) bEl.textContent = formatPhaseSummary(sum.before);
+    if (dEl) dEl.textContent = formatPhaseSummary(sum.during);
+    if (aEl) aEl.textContent = formatPhaseSummary(sum.after);
+  }
+}
 
 function updateClock() {
   const now = new Date();
@@ -657,8 +821,8 @@ function bindControls() {
   });
 
   // Simple / Nerd progressive-disclosure mode switch
-  const SIMPLE_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'cmd', 'clock', 'weather']);
-  const NERD_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'cmd', 'now', 'power', 'nerd', 'tv', 'sys', 'net', 'deck_type']);
+  const SIMPLE_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'lag', 'cmd', 'clock', 'weather']);
+  const NERD_OPEN = new Set(['deck', 'deck_apps', 'deck_dpad', 'lag', 'cmd', 'now', 'power', 'nerd', 'tv', 'sys', 'net', 'deck_type']);
   function applyViewMode(mode) {
     const isNerd = mode === 'nerd';
     const openSet = isNerd ? NERD_OPEN : SIMPLE_OPEN;
@@ -957,6 +1121,61 @@ function bindControls() {
   document.getElementById('btn-queue-clear').addEventListener('click', () =>
     api('/api/queue/clear', { method: 'POST' }).catch((e) => showToast(e.message))
   );
+  // 1-button Lag Switch controls (Macy TV 192.168.1.244 / 4c:6b:b8:e6:2c:75 only)
+  const PRESET_DESC = {
+    mild: 'Mild (5 Mbps, +50ms latency)',
+    heavy: 'Heavy (1 Mbps, +200ms latency)',
+    clog: 'Clog (256 kbps, +500ms latency, 5% loss simulation on MACY streams)',
+  };
+
+  document.querySelectorAll('[data-lag-preset]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const nextPreset = btn.getAttribute('data-lag-preset');
+      selectedLagPreset = nextPreset;
+      document.querySelectorAll('[data-lag-preset]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-lag-preset') === selectedLagPreset);
+      });
+      if (currentTrafficState?.enabled) {
+        try {
+          const st = await api('/api/traffic/lag', {
+            method: 'POST',
+            body: { enabled: true, preset: selectedLagPreset },
+          });
+          renderTrafficState(st);
+          showToast(`Lag Switch preset updated: ${PRESET_DESC[selectedLagPreset] || selectedLagPreset}`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      }
+    });
+  });
+
+  document.getElementById('btn-lag-toggle').addEventListener('click', async () => {
+    const currentlyOn = Boolean(currentTrafficState?.enabled);
+    if (!currentlyOn) {
+      const targetIp = currentTrafficState?.target?.ip || '192.168.1.244';
+      const targetMac = currentTrafficState?.target?.mac || '4c:6b:b8:e6:2c:75';
+      const desc = PRESET_DESC[selectedLagPreset] || selectedLagPreset;
+      const ok = confirm(
+        `Enable Lag Switch for Macy TV ONLY (${targetIp} / ${targetMac})?\n\n` +
+          `Preset: ${desc}\n` +
+          `Scope: Shapes MACY-served streams only (+ optional Router QoS if configured). Auto-turns OFF after 10 minutes.`
+      );
+      if (!ok) return;
+    }
+
+    try {
+      const st = await api('/api/traffic/lag', {
+        method: 'POST',
+        body: { enabled: !currentlyOn, preset: selectedLagPreset },
+      });
+      renderTrafficState(st);
+      showToast(st.enabled ? `Lag Switch ON (${st.presetDetail?.label}) - 10m auto-off armed.` : 'Lag Switch OFF - normal stream speed restored.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
   document.getElementById('weather-refresh').addEventListener('click', () => loadWeather(true));
   document.getElementById('net-refresh').addEventListener('click', () => loadNetwork(true));
 }
@@ -964,7 +1183,16 @@ function bindControls() {
 async function boot() {
   initCollapsibles('macy_dash_');
   updateClock();
-  setInterval(updateClock, 1000);
+  setInterval(() => {
+    updateClock();
+    if (currentTrafficState?.enabled && currentTrafficState.expiresAt) {
+      const timerEl = document.getElementById('lag-timer-label');
+      if (timerEl) {
+        const remSec = Math.max(0, Math.ceil((Date.parse(currentTrafficState.expiresAt) - Date.now()) / 1000));
+        timerEl.textContent = `Auto-off in ${formatCountdown(remSec)}`;
+      }
+    }
+  }, 1000);
   bindControls();
 
   const auth = await ensureUnlocked();
@@ -978,6 +1206,7 @@ async function boot() {
 
   subscribeEvents({
     tv_state: renderTvState,
+    traffic_state: renderTrafficState,
     tv_notify: (payload) => {
       if (payload?.message) showToast(`[${payload.title || 'MACY'}] ${payload.message}`);
     },
@@ -997,6 +1226,7 @@ async function boot() {
   api('/api/tv/state').then(renderTvState).catch(() => {});
   api('/api/tv/adb/status').then(renderAdbState).catch(() => {});
   api('/api/queue').then(renderQueue).catch(() => {});
+  api('/api/traffic/status').then(renderTrafficState).catch(() => {});
 
   initTvNav({
     enableIdleScreensaver: true,

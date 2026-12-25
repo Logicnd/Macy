@@ -19,6 +19,7 @@
       <span class="tag" id="rem-status">OFF</span>
       <span class="tag" id="rem-atv">R: --</span>
       <span class="tag" id="rem-cast">C: --</span>
+      <span class="tag" id="rem-lag-tag">LAG: OFF</span>
       <a class="nav-tab" href="/tv-view/">TV</a>
       <a class="nav-tab" href="/">Full Dash</a>
     </div>
@@ -62,6 +63,33 @@
             <button type="button" id="r-power-off" class="btn btn-sm btn-danger"><span data-icon="power" data-icon-size="14"></span>Off</button>
           </div>
           <input type="range" id="r-vol-slider" class="range-input" min="0" max="100" value="30" aria-label="Volume">
+        </div>
+      </details>
+
+      <!-- 1-Button Macy TV Lag Switch -->
+      <details class="panel" open data-fold-id="lag">
+        <summary class="panel-header">
+          <span class="panel-title"><span data-icon="gauge" data-icon-size="14"></span>Macy TV Lag Switch</span>
+          <span class="summary-right">
+            <span class="mono dim" id="r-lag-timer">10:00 cap</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
+        <div class="panel-body">
+          <div class="lag-bar" id="r-lag-bar" style="flex-direction: column; align-items: stretch;">
+            <button type="button" id="r-lag-toggle" class="btn btn-lag-toggle" style="width: 100%;" aria-pressed="false">
+              <span data-icon="gauge" data-icon-size="15"></span>
+              <span id="r-lag-label">Lag Switch: OFF</span>
+            </button>
+            <div class="lag-preset-group" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;">
+              <button type="button" class="btn btn-sm lag-preset-btn active" data-r-lag-preset="mild">Mild (5M)</button>
+              <button type="button" class="btn btn-sm lag-preset-btn" data-r-lag-preset="heavy">Heavy (1M)</button>
+              <button type="button" class="btn btn-sm lag-preset-btn" data-r-lag-preset="clog">Clog (256k)</button>
+            </div>
+          </div>
+          <div class="mono dim" id="r-lag-note" style="font-size: 0.74rem; margin-top: 6px;">
+            Target: 192.168.1.244 / 4c:6b:b8:e6:2c:75 only (MACY-served streams).
+          </div>
         </div>
       </details>
 

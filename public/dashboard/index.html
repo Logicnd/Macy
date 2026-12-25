@@ -14,7 +14,7 @@
     <div class="brand">
       <span class="brand-mark" data-icon="tv" data-icon-size="18"></span>
       <span>MACY</span>
-      <span class="version-tag" id="version-tag">0.1.0.0</span>
+      <span class="version-tag" id="version-tag">0.1.1.0</span>
       <div class="mode-switch" role="group" aria-label="View density">
         <button type="button" id="btn-mode-simple" class="mode-btn active" data-focusable>Simple</button>
         <button type="button" id="btn-mode-nerd" class="mode-btn" data-focusable>Nerd</button>
@@ -34,6 +34,7 @@
       <span class="tag" id="adb-status-tag">ADB: --</span>
       <span class="tag" id="atv-status-tag">REMOTE: --</span>
       <span class="tag" id="cast-status-tag">CAST: --</span>
+      <span class="tag" id="lag-status-tag">LAG: OFF</span>
       <span class="tag tag-mock hidden" id="mock-tag">MOCK</span>
       <span class="tag tag-info hidden stealth-blur" id="pin-tag">PIN: ------</span>
       <button type="button" id="btn-rotate-pin" class="btn btn-sm hidden" data-focusable>New PIN</button>
@@ -114,6 +115,81 @@
                 </div>
               </div>
             </details>
+          </div>
+        </div>
+      </details>
+
+      <!-- 1b. Macy TV Lag Switch & Stream Shaper (192.168.1.244 / 4c:6b:b8:e6:2c:75 only) -->
+      <details class="panel col-12 dash-lag" open data-fold-id="lag">
+        <summary class="panel-header" data-focusable>
+          <span class="panel-title"><span data-icon="gauge" data-icon-size="14"></span>Macy TV Lag Switch (Legitimate Stream Shaper)</span>
+          <span class="summary-right">
+            <span class="mono dim stealth-blur" id="lag-target-tag">192.168.1.244 / 4c:6b:b8:e6:2c:75</span>
+            <span class="tag" id="lag-panel-badge">OFF</span>
+            <span class="chev" data-icon="chevron" data-icon-size="15"></span>
+          </span>
+        </summary>
+        <div class="panel-body">
+          <div class="lag-bar" id="lag-bar">
+            <div class="btn-row">
+              <button type="button" id="btn-lag-toggle" class="btn btn-lag-toggle" data-focusable aria-pressed="false">
+                <span data-icon="gauge" data-icon-size="15"></span>
+                <span id="lag-btn-label">Lag Switch: OFF</span>
+              </button>
+              <div class="lag-preset-group" role="group" aria-label="Lag Switch preset">
+                <button type="button" class="btn btn-sm lag-preset-btn active" data-lag-preset="mild" data-focusable title="5 Mbps, +50ms latency">Mild (5 Mbps / +50ms)</button>
+                <button type="button" class="btn btn-sm lag-preset-btn" data-lag-preset="heavy" data-focusable title="1 Mbps, +200ms latency">Heavy (1 Mbps / +200ms)</button>
+                <button type="button" class="btn btn-sm lag-preset-btn" data-lag-preset="clog" data-focusable title="256 kbps, +500ms latency, 5% loss simulation on MACY streams">Clog (256 kbps / +500ms / 5% loss)</button>
+              </div>
+            </div>
+            <div class="btn-row mono" style="font-size: 0.8rem;">
+              <span class="dim" id="lag-timer-label">Auto-off: 10:00 cap</span>
+              <span class="tag" id="lag-streams-tag">STREAMS: 0</span>
+              <span class="tag" id="lag-qos-tag">QOS: FALLBACK</span>
+            </div>
+          </div>
+
+          <div class="notice" id="lag-scope-note" style="margin-top: 8px; font-size: 0.82rem;">
+            Shapes MACY-served streams (/media/stream, /media/transcode, /media/proxy) to 192.168.1.244 only. No ARP/MITM/flooding; other LAN devices unaffected.
+          </div>
+
+          <div class="lag-chart-wrap">
+            <div class="toolbar-row" style="margin-bottom: 6px;">
+              <span class="stat-label"><span data-icon="activity" data-icon-size="13"></span> TV Telemetry (Ping / Jitter / MACY Stream Bitrate)</span>
+              <span class="mono dim" id="lag-probe-meta" style="font-size: 0.74rem;">Sidecar: checking...</span>
+            </div>
+            <svg id="lag-chart-svg" class="lag-chart-svg" viewBox="0 0 600 128" preserveAspectRatio="none" role="img" aria-label="TV ping, jitter, and bitrate graph">
+              <rect x="0" y="0" width="600" height="128" fill="#101114"></rect>
+              <line x1="0" y1="32" x2="600" y2="32" stroke="#22252b" stroke-width="1"></line>
+              <line x1="0" y1="64" x2="600" y2="64" stroke="#22252b" stroke-width="1"></line>
+              <line x1="0" y1="96" x2="600" y2="96" stroke="#22252b" stroke-width="1"></line>
+              <g id="lag-chart-bands"></g>
+              <polyline id="lag-line-bitrate" fill="none" stroke="#2e9db5" stroke-width="2" points=""></polyline>
+              <polyline id="lag-line-ping" fill="none" stroke="#3ba55d" stroke-width="2" points=""></polyline>
+              <polyline id="lag-line-jitter" fill="none" stroke="#d99b26" stroke-width="1.6" points=""></polyline>
+            </svg>
+            <div class="toolbar-row mono" style="margin-top: 6px; margin-bottom: 0; font-size: 0.75rem;">
+              <div class="btn-row" style="gap: 12px;">
+                <span style="color: var(--accent-green);">PING: <strong id="lag-cur-ping">-- ms</strong></span>
+                <span style="color: var(--accent-amber);">JITTER: <strong id="lag-cur-jitter">-- ms</strong></span>
+                <span style="color: var(--accent-cyan);">STREAM: <strong id="lag-cur-bitrate">0 kbps</strong></span>
+              </div>
+              <span class="dim" id="lag-loss-stat">Loss sim events: 0</span>
+            </div>
+            <div class="lag-phase-grid">
+              <div class="lag-phase-cell">
+                <div class="dim">BEFORE LAG</div>
+                <div id="lag-sum-before">No samples yet</div>
+              </div>
+              <div class="lag-phase-cell">
+                <div class="dim">DURING LAG</div>
+                <div id="lag-sum-during">No samples yet</div>
+              </div>
+              <div class="lag-phase-cell">
+                <div class="dim">AFTER LAG</div>
+                <div id="lag-sum-after">No samples yet</div>
+              </div>
+            </div>
           </div>
         </div>
       </details>

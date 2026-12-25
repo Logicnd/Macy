@@ -1417,13 +1417,99 @@ body.stealth .stealth-blur:focus {
 
   /* Mobile-first dashboard ordering */
   .dash-deck { order: 1; }
-  .dash-cmd { order: 2; }
-  .dash-now { order: 3; }
-  .dash-tv { order: 4; }
-  .dash-clock { order: 5; }
-  .dash-weather { order: 6; }
-  .dash-sys { order: 7; }
-  .dash-net { order: 8; }
+  .dash-lag { order: 2; }
+  .dash-cmd { order: 3; }
+  .dash-now { order: 4; }
+  .dash-tv { order: 5; }
+  .dash-clock { order: 6; }
+  .dash-weather { order: 7; }
+  .dash-sys { order: 8; }
+  .dash-net { order: 9; }
+}
+
+/* Lag Switch flat Vencord-dark controls & SVG telemetry chart */
+.lag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-main);
+  border-left: 4px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.lag-bar.lag-active {
+  border-color: var(--accent-red);
+  border-left-color: var(--accent-red);
+  background-color: #211718;
+}
+
+.btn-lag-toggle {
+  min-width: 174px;
+  font-family: var(--font-mono);
+  letter-spacing: 0.03em;
+}
+
+.btn-lag-on {
+  background-color: var(--accent-red);
+  border-color: #8f2325;
+  color: #ffffff;
+}
+
+.btn-lag-on:hover {
+  background-color: #e34a4c;
+}
+
+.lag-preset-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lag-preset-btn.active {
+  background-color: var(--accent-amber);
+  border-color: #9e6e14;
+  color: #141517;
+  font-weight: 700;
+}
+
+.lag-chart-wrap {
+  background-color: #101114;
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  margin-top: 8px;
+}
+
+.lag-chart-svg {
+  width: 100%;
+  height: 128px;
+  display: block;
+}
+
+.lag-phase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lag-phase-cell {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 600px) {
+  .lag-phase-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (min-width: 1500px) {

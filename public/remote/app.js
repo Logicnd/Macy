@@ -9,6 +9,68 @@ if ('serviceWorker' in navigator) {
 }
 
 let tvState = null;
+let remTrafficState = null;
+let remLagPreset = 'mild';
+
+const REM_PRESET_DESC = {
+  mild: 'Mild (5 Mbps, +50ms latency)',
+  heavy: 'Heavy (1 Mbps, +200ms latency)',
+  clog: 'Clog (256 kbps, +500ms latency, 5% loss simulation on MACY streams)',
+};
+
+function formatCountdown(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function renderRemoteTraffic(traffic) {
+  if (!traffic) return;
+  remTrafficState = traffic;
+  if (traffic.preset) remLagPreset = traffic.preset;
+  const enabled = Boolean(traffic.enabled);
+  const presetLabel = traffic.presetDetail?.label || remLagPreset.toUpperCase();
+
+  const topTag = document.getElementById('rem-lag-tag');
+  if (topTag) {
+    topTag.textContent = enabled ? `LAG: ${presetLabel.toUpperCase()}` : 'LAG: OFF';
+    topTag.className = `tag ${enabled ? 'tag-alert' : ''}`;
+  }
+
+  const bar = document.getElementById('r-lag-bar');
+  if (bar) bar.classList.toggle('lag-active', enabled);
+
+  const btn = document.getElementById('r-lag-toggle');
+  const lbl = document.getElementById('r-lag-label');
+  if (btn && lbl) {
+    btn.classList.toggle('btn-lag-on', enabled);
+    btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    lbl.textContent = enabled ? 'Lag Switch: ON' : 'Lag Switch: OFF';
+  }
+
+  document.querySelectorAll('[data-r-lag-preset]').forEach((el) => {
+    el.classList.toggle('active', el.getAttribute('data-r-lag-preset') === remLagPreset);
+  });
+
+  const timerEl = document.getElementById('r-lag-timer');
+  if (timerEl) {
+    if (enabled && traffic.expiresAt) {
+      const remSec = Math.max(0, Math.ceil((Date.parse(traffic.expiresAt) - Date.now()) / 1000));
+      timerEl.textContent = `${formatCountdown(remSec)} left`;
+    } else {
+      timerEl.textContent = '10:00 cap';
+    }
+  }
+
+  const noteEl = document.getElementById('r-lag-note');
+  if (noteEl && traffic.routerQos) {
+    const ping = typeof traffic.probe?.latest?.pingMs === 'number' ? ` | RTT ${traffic.probe.latest.pingMs}ms` : '';
+    const br = typeof traffic.currentBitrateKbps === 'number' ? ` | ${traffic.currentBitrateKbps} kbps` : '';
+    const qos = traffic.routerQos.active ? 'MACY streams + Router QoS LIVE' : 'MACY-served streams only (Router QoS fallback)';
+    noteEl.textContent = `${traffic.target?.ip || '192.168.1.244'}: ${qos}${ping}${br}`;
+  }
+}
 
 function renderState(state) {
   tvState = state;
@@ -44,8 +106,12 @@ async function checkAuth() {
     if (status.authorized) {
       pairPanel.classList.add('hidden');
       appPanel.classList.remove('hidden');
-      const state = await api('/api/tv/state');
+      const [state, traffic] = await Promise.all([
+        api('/api/tv/state'),
+        api('/api/traffic/status').catch(() => null),
+      ]);
       renderState(state);
+      if (traffic) renderRemoteTraffic(traffic);
     } else {
       pairPanel.classList.remove('hidden');
       appPanel.classList.add('hidden');
@@ -74,7 +140,7 @@ document.getElementById('pair-form').addEventListener('submit', async (e) => {
   }
 });
 
-document.getElementById('r-unpair').addEventListener('click', async () => {
+async function unpairAndLockRemote() {
   try {
     if (getToken()) await api('/api/auth/revoke', { method: 'POST' });
   } catch {
@@ -82,7 +148,73 @@ document.getElementById('r-unpair').addEventListener('click', async () => {
   }
   setToken('');
   checkAuth();
+}
+
+document.getElementById('r-unpair').addEventListener('click', unpairAndLockRemote);
+
+document.addEventListener('keydown', (e) => {
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.shiftKey && e.key.toLowerCase() === 'l') {
+    e.preventDefault();
+    unpairAndLockRemote();
+  }
 });
+
+document.querySelectorAll('[data-r-lag-preset]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    remLagPreset = btn.getAttribute('data-r-lag-preset');
+    document.querySelectorAll('[data-r-lag-preset]').forEach((el) => {
+      el.classList.toggle('active', el.getAttribute('data-r-lag-preset') === remLagPreset);
+    });
+    if (remTrafficState?.enabled) {
+      try {
+        const st = await api('/api/traffic/lag', {
+          method: 'POST',
+          body: { enabled: true, preset: remLagPreset },
+        });
+        renderRemoteTraffic(st);
+        showToast(`Preset: ${REM_PRESET_DESC[remLagPreset] || remLagPreset}`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+  });
+});
+
+document.getElementById('r-lag-toggle').addEventListener('click', async () => {
+  const currentlyOn = Boolean(remTrafficState?.enabled);
+  if (!currentlyOn) {
+    const targetIp = remTrafficState?.target?.ip || '192.168.1.244';
+    const targetMac = remTrafficState?.target?.mac || '4c:6b:b8:e6:2c:75';
+    const ok = confirm(
+      `Enable Lag Switch for Macy TV ONLY (${targetIp} / ${targetMac})?\n` +
+        `Preset: ${REM_PRESET_DESC[remLagPreset] || remLagPreset}\n` +
+        `Auto-turns OFF after 10 minutes.`
+    );
+    if (!ok) return;
+  }
+  try {
+    const st = await api('/api/traffic/lag', {
+      method: 'POST',
+      body: { enabled: !currentlyOn, preset: remLagPreset },
+    });
+    renderRemoteTraffic(st);
+    showToast(st.enabled ? `Lag Switch ON (${st.presetDetail?.label})` : 'Lag Switch OFF');
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+setInterval(() => {
+  if (remTrafficState?.enabled && remTrafficState.expiresAt) {
+    const timerEl = document.getElementById('r-lag-timer');
+    if (timerEl) {
+      const remSec = Math.max(0, Math.ceil((Date.parse(remTrafficState.expiresAt) - Date.now()) / 1000));
+      timerEl.textContent = `${formatCountdown(remSec)} left`;
+    }
+  }
+}, 1000);
 
 document.getElementById('r-play').addEventListener('click', () => api('/api/tv/play', { method: 'POST' }).catch((e) => showToast(e.message)));
 document.getElementById('r-pause').addEventListener('click', () => api('/api/tv/pause', { method: 'POST' }).catch((e) => showToast(e.message)));
@@ -321,7 +453,10 @@ function startEvents() {
   if (eventSource) {
     eventSource.close();
   }
-  eventSource = subscribeEvents({ tv_state: renderState });
+  eventSource = subscribeEvents({
+    tv_state: renderState,
+    traffic_state: renderRemoteTraffic,
+  });
 }
 
 checkAuth().then(() => {

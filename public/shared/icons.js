@@ -53,6 +53,8 @@ const PATHS = {
   twitch: '<path d="M4 3h16v11l-4 4h-4l-3 3v-3H4V3z"/><line x1="10" y1="8" x2="10" y2="12"/><line x1="14" y1="8" x2="14" y2="12"/>',
   f1tv: '<polyline points="3 16 8 8 15 8"/><line x1="6" y1="12" x2="12" y2="12"/><line x1="18" y1="8" x2="15" y2="16"/><line x1="21" y1="8" x2="18" y2="16"/>',
   redbull: '<circle cx="8" cy="14" r="3"/><circle cx="16" cy="14" r="3"/><polyline points="4 10 9 11 12 9 15 11 20 10"/><line x1="12" y1="5" x2="12" y2="8"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><line x1="12" y1="17" x2="16.5" y2="10.5"/><circle cx="12" cy="17" r="1.5" fill="currentColor" stroke="none"/><line x1="4" y1="20" x2="20" y2="20"/>',
+  activity: '<polyline points="2 12 6 12 9 5 14 19 17 12 22 12"/>',
   chevron: '<polyline points="6 9 12 15 18 9"/>',
 };
 
