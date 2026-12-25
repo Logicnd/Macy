@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ADB_KEYS,
+  ADB_APPS,
+  sanitizeAdbText,
+  normalizeInputKey,
+  parseAdbDevices,
+  parseForegroundApp,
+} from '../src/tv/adb.js';
+
+test('maps friendly keys and apps cleanly', () => {
+  assert.equal(ADB_KEYS.get('sleep'), 'KEYCODE_SLEEP');
+  assert.equal(ADB_KEYS.get('hdmi2'), 'KEYCODE_TV_INPUT_HDMI_2');
+  assert.equal(ADB_KEYS.get('ok'), 'KEYCODE_DPAD_CENTER');
+  assert.equal(ADB_APPS.get('youtube'), 'com.google.android.youtube.tv');
+  assert.equal(normalizeInputKey('HDMI 2'), 'hdmi2');
+  assert.equal(normalizeInputKey('3'), 'hdmi3');
+  assert.equal(normalizeInputKey('vga'), null);
+});
+
+test('sanitizes text safely for adb shell input text', () => {
+  assert.equal(sanitizeAdbText('hello world'), 'hello%sworld');
+  assert.equal(sanitizeAdbText('a & b; c'), 'a%s\\&%sb\\;%sc');
+});
+
+test('parses adb devices status', () => {
+  const out = [
+    'List of devices attached',
+    '192.168.1.244:5555\tunauthorized',
+    '192.168.1.250:5555\tdevice',
+  ].join('\n');
+  assert.equal(parseAdbDevices(out, '192.168.1.244:5555'), 'unauthorized');
+  assert.equal(parseAdbDevices(out, '192.168.1.250:5555'), 'device');
+  assert.equal(parseAdbDevices(out, '192.168.1.99:5555'), 'disconnected');
+});
+
+test('parses foreground app from dumpsys window output', () => {
+  const out = '  mCurrentFocus=Window{abc123 u0 com.google.android.youtube.tv/dev.cobalt.app.MainActivity}';
+  assert.equal(
+    parseForegroundApp(out),
+    'com.google.android.youtube.tv/dev.cobalt.app.MainActivity'
+  );
+  assert.equal(parseForegroundApp('no focus line here'), null);
+});

@@ -63,10 +63,36 @@ export function parseCommand(rawText) {
     return { intent: 'power_off', params: {}, raw, source: 'rules', confidence: 0.95 };
   }
 
-  // Input switching (honest fallback in controller)
+  // Input switching (uses ADB when connected, honest fallback otherwise)
   const inputMatch = normalized.match(/^(?:switch|change|set)\s+(?:the\s+)?(?:tv\s+)?input(?:\s+to)?\s+(.+)$/);
   if (inputMatch) {
     return { intent: 'input_switch', params: { input: inputMatch[1].trim() }, raw, source: 'rules', confidence: 0.9 };
+  }
+
+  // ADB App launcher, typing, D-pad keys, screenshot
+  const appMatch = normalized.match(/^(?:open|launch|start)\s+(youtube|netflix|spotify|prime|smarttube|settings|macy)$/);
+  if (appMatch) {
+    return { intent: 'app_launch', params: { app: appMatch[1] }, raw, source: 'rules', confidence: 0.94 };
+  }
+
+  const typeMatch = raw.match(/^(?:(?:hey\s+|ok\s+|okay\s+)?macy[,:\s]+)?(?:type|search\s+tv)\s+(.+)$/i);
+  if (typeMatch) {
+    return {
+      intent: 'tv_type',
+      params: { text: typeMatch[1].trim(), submit: /^search\s+tv/i.test(normalized) },
+      raw,
+      source: 'rules',
+      confidence: 0.91,
+    };
+  }
+
+  const keyMatch = normalized.match(/^(?:press|dpad|remote)\s+(up|down|left|right|ok|enter|back|home|menu)$/);
+  if (keyMatch) {
+    return { intent: 'tv_key', params: { key: keyMatch[1] }, raw, source: 'rules', confidence: 0.92 };
+  }
+
+  if (/^(?:screenshot|capture\s+tv|tv\s+screenshot|snap\s+tv)$/.test(normalized)) {
+    return { intent: 'tv_screenshot', params: {}, raw, source: 'rules', confidence: 0.92 };
   }
 
   // Discovery / status

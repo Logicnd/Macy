@@ -101,3 +101,29 @@ test('parses dashboard info intents and unknown fallback', () => {
   assert.equal(parseCommand('what time is it').intent, 'show_time');
   assert.equal(parseCommand('tell me a joke about bananas').intent, 'unknown');
 });
+
+test('parses ADB app launch, typing, D-pad keys, and screenshot', () => {
+  const yt = parseCommand('open youtube');
+  assert.equal(yt.intent, 'app_launch');
+  assert.equal(yt.params.app, 'youtube');
+
+  const macy = parseCommand('launch macy');
+  assert.equal(macy.intent, 'app_launch');
+  assert.equal(macy.params.app, 'macy');
+
+  const type = parseCommand('type interstellar');
+  assert.equal(type.intent, 'tv_type');
+  assert.equal(type.params.text, 'interstellar');
+  assert.equal(type.params.submit, false);
+
+  const search = parseCommand('search tv blade runner');
+  assert.equal(search.intent, 'tv_type');
+  assert.equal(search.params.text, 'blade runner');
+  assert.equal(search.params.submit, true);
+
+  const key = parseCommand('press home');
+  assert.equal(key.intent, 'tv_key');
+  assert.equal(key.params.key, 'home');
+
+  assert.equal(parseCommand('screenshot').intent, 'tv_screenshot');
+});

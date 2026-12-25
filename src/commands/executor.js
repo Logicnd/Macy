@@ -63,11 +63,50 @@ export async function executeCommand(rawText, ctx) {
       }
       case 'power_off': {
         const res = await tv.powerOff();
-        return { ...base, ok: false, fallback: true, supported: false, reply: res.message, data: res };
+        return {
+          ...base,
+          ok: Boolean(res.ok),
+          fallback: Boolean(res.fallback),
+          supported: res.supported !== false,
+          reply: res.message,
+          data: res,
+        };
       }
       case 'input_switch': {
         const res = await tv.switchInput(parsed.params.input);
-        return { ...base, ok: false, fallback: true, supported: false, reply: res.message, data: res };
+        return {
+          ...base,
+          ok: Boolean(res.ok),
+          fallback: Boolean(res.fallback),
+          supported: res.supported !== false,
+          reply: res.message,
+          data: res,
+        };
+      }
+      case 'app_launch': {
+        if (parsed.params.app === 'macy') {
+          const dashboardUrl = `http://${config.publicHost}:${config.port}/`;
+          const res = await tv.openUrlOnTv(dashboardUrl);
+          return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+        }
+        const res = await tv.launchApp(parsed.params.app);
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_type': {
+        const res = await tv.typeText(parsed.params.text, parsed.params.submit);
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_key': {
+        const res = await tv.sendKey(parsed.params.key);
+        return { ...base, ok: Boolean(res.ok), fallback: Boolean(res.fallback), reply: res.message, data: res };
+      }
+      case 'tv_screenshot': {
+        return {
+          ...base,
+          ok: true,
+          reply: 'Use the Screenshot button on the TV Deck or GET /api/tv/screenshot.',
+          data: { url: '/api/tv/screenshot' },
+        };
       }
       case 'discover_tv': {
         const res = await tv.discover();

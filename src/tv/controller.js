@@ -21,11 +21,13 @@ import {
   sendSoapAction,
 } from './dlna.js';
 import { MockTvRenderer } from './mock-tv.js';
+import { AdbClient } from './adb.js';
 
 export class TvController extends EventEmitter {
   constructor(config) {
     super();
     this.config = config;
+    this.adb = config.mockTv ? null : new AdbClient({ ip: config.tvIp, port: 5555 });
     this.mockTv = config.mockTv
       ? new MockTvRenderer({
           name: `${config.tvName} (Mock)`,
@@ -63,14 +65,14 @@ export class TvController extends EventEmitter {
         reason: config.mockTv ? 'Simulated Wake-on-LAN in Mock TV mode.' : 'Uses UDP Wake-on-LAN magic packet.',
       },
       powerOff: {
-        supported: false,
-        method: 'none',
-        reason: 'Standard DLNA/UPnP on TCL Smart TV Pro does not expose power-off without ADB or IR.',
+        supported: true,
+        method: config.mockTv ? 'mock' : 'adb-with-dlna-fallback',
+        reason: 'Uses ADB KEYCODE_SLEEP when connected to 192.168.1.244:5555; returns honest fallback if ADB is offline.',
       },
       inputSwitch: {
-        supported: false,
-        method: 'none',
-        reason: 'HDMI/input switching is not exposed over standard DLNA/UPnP.',
+        supported: true,
+        method: config.mockTv ? 'mock' : 'adb-with-dlna-fallback',
+        reason: 'Uses ADB KEYCODE_TV_INPUT_* when connected; returns honest fallback if ADB is offline.',
       },
       volume: {
         supported: true,
@@ -100,7 +102,83 @@ export class TvController extends EventEmitter {
       lastDiscoveryAt: this.lastDiscoveryAt,
       lastError: this.lastError,
       capabilities: this.capabilities,
+      adb: this.adb
+        ? {
+            target: this.adb.target,
+            status: this.adb.lastStatus,
+            connected: this.adb.lastStatus === 'device',
+            foregroundApp: this.adb.foregroundApp,
+            displayPower: this.adb.displayPower,
+          }
+        : {
+            target: `${this.config.tvIp}:5555`,
+            status: 'mock',
+            connected: true,
+            foregroundApp: 'com.macy.mock/Dashboard',
+            displayPower: 'ON',
+          },
     };
+  }
+
+  async connectAdb() {
+    if (!this.adb) {
+      return { ok: true, status: 'mock', message: 'Mock TV ADB connected (simulated).' };
+    }
+    const res = await this.adb.connect();
+    this._emitState();
+    return res;
+  }
+
+  async getAdbStatus() {
+    if (!this.adb) {
+      return {
+        target: `${this.config.tvIp}:5555`,
+        status: 'mock',
+        connected: true,
+        foregroundApp: 'com.macy.mock/Dashboard',
+        displayPower: 'ON',
+      };
+    }
+    const st = await this.adb.getStatus({ includeDetails: true });
+    this._emitState();
+    return st;
+  }
+
+  async sendKey(key) {
+    if (!this.adb) {
+      return { ok: true, method: 'mock', key, message: `Mock key "${key}" sent.` };
+    }
+    return this.adb.sendKey(key);
+  }
+
+  async typeText(text, submit = false) {
+    if (!this.adb) {
+      return { ok: true, method: 'mock', text, submit, message: `Mock typed "${text}".` };
+    }
+    return this.adb.typeText(text, { submit });
+  }
+
+  async launchApp(app) {
+    if (!this.adb) {
+      return { ok: true, method: 'mock', app, message: `Mock launched "${app}".` };
+    }
+    const res = await this.adb.launchApp(app);
+    if (res.ok) await this.getAdbStatus();
+    return res;
+  }
+
+  async openUrlOnTv(url) {
+    if (!this.adb) {
+      return { ok: true, method: 'mock', url, message: `Mock opened ${url}.` };
+    }
+    return this.adb.openUrl(url);
+  }
+
+  async screenshot() {
+    if (!this.adb) {
+      return { ok: false, message: 'Screenshot unavailable in Mock TV mode.' };
+    }
+    return this.adb.screenshot();
   }
 
   _emitState() {
@@ -232,22 +310,51 @@ export class TvController extends EventEmitter {
   }
 
   async powerOff() {
+    if (this.adb) {
+      const res = await this.adb.powerOff();
+      if (res.ok) {
+        this.realState.power = 'standby';
+        this._emitState();
+        return { ...res, state: this.getState() };
+      }
+      return {
+        ok: false,
+        supported: false,
+        fallback: true,
+        message: res.message || this.capabilities.powerOff.reason,
+        state: this.getState(),
+      };
+    }
     return {
       ok: false,
       supported: false,
       fallback: true,
-      message: this.capabilities.powerOff.reason,
+      message: 'Standard DLNA/UPnP on TCL Smart TV Pro does not expose power-off without ADB or IR.',
       state: this.getState(),
     };
   }
 
   async switchInput(input = '') {
+    if (this.adb) {
+      const res = await this.adb.switchInput(input);
+      if (res.ok) {
+        return { ...res, requestedInput: input || null, state: this.getState() };
+      }
+      return {
+        ok: false,
+        supported: false,
+        fallback: true,
+        requestedInput: input || null,
+        message: res.message || this.capabilities.inputSwitch.reason,
+        state: this.getState(),
+      };
+    }
     return {
       ok: false,
       supported: false,
       fallback: true,
       requestedInput: input || null,
-      message: this.capabilities.inputSwitch.reason,
+      message: 'HDMI/input switching is not exposed over standard DLNA/UPnP.',
       state: this.getState(),
     };
   }

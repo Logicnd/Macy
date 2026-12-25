@@ -362,6 +362,42 @@ export function createMacyServer(configOverrides = {}) {
           return sendJson(res, 200, await tv.seek(body.seconds));
         }
 
+        // ADB TV control routes
+        if (method === 'POST' && pathname === '/api/tv/adb/connect') {
+          return sendJson(res, 200, await tv.connectAdb());
+        }
+        if (method === 'GET' && pathname === '/api/tv/adb/status') {
+          return sendJson(res, 200, await tv.getAdbStatus());
+        }
+        if (method === 'POST' && pathname === '/api/tv/key') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.sendKey(body.key));
+        }
+        if (method === 'POST' && pathname === '/api/tv/type') {
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, await tv.typeText(body.text, Boolean(body.submit)));
+        }
+        if (method === 'POST' && pathname === '/api/tv/app') {
+          const body = await readJsonBody(req);
+          if (body.url) {
+            return sendJson(res, 200, await tv.openUrlOnTv(body.url));
+          }
+          return sendJson(res, 200, await tv.launchApp(body.app));
+        }
+        if (method === 'GET' && pathname === '/api/tv/screenshot') {
+          const shot = await tv.screenshot();
+          if (!shot.ok) {
+            return sendJson(res, 503, shot);
+          }
+          res.writeHead(200, {
+            'Content-Type': shot.mimeType || 'image/png',
+            'Content-Length': shot.buffer.length,
+            'Cache-Control': 'no-store',
+          });
+          res.end(shot.buffer);
+          return;
+        }
+
         // Queue
         if (method === 'POST' && pathname === '/api/queue') {
           const body = await readJsonBody(req);
