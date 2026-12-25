@@ -36,24 +36,48 @@
 
   <main class="container">
     <div class="tv-stage-wrap">
-      <!-- 16:9 TCL Smart TV Pro Bezel -->
+      <!-- 16:9 TCL Smart TV Pro (BeyondTV4) Bezel -->
       <div class="tv-bezel">
         <div class="tv-screen" id="tv-screen">
-          <!-- Simulated Google TV OS (Test Session) -->
+          <!-- 1:1 Android TV 11 Home Launcher Replica (Test Session) -->
           <div id="tv-sim-os" class="tv-sim-os">
-            <div class="tv-sim-top">
-              <span id="sim-source">HOME | GOOGLE TV</span>
-              <span id="sim-metrics">VOL 22% | BRI 80%</span>
-              <span id="sim-clock">--:--</span>
+            <div class="atv11-topbar">
+              <div class="atv11-tabs" id="sim-tabs">
+                <span data-icon="search" data-icon-size="13"></span>
+                <span class="atv11-tab active" data-sim-tab="home">Home</span>
+                <span class="atv11-tab" data-sim-tab="discover">Discover</span>
+                <span class="atv11-tab" data-sim-tab="apps">Apps</span>
+              </div>
+              <div class="atv11-status">
+                <span id="sim-source">GOOGLE TV</span>
+                <span id="sim-metrics">VOL 30% | BRI 80%</span>
+                <span id="sim-clock">--:--</span>
+              </div>
             </div>
-            <div class="tv-sim-grid" id="sim-grid">
-              <button type="button" class="tv-sim-tile focused" data-sim-idx="0"><span data-icon="youtube" data-icon-size="28"></span><span>YouTube</span></button>
-              <button type="button" class="tv-sim-tile" data-sim-idx="1"><span data-icon="netflix" data-icon-size="28"></span><span>Netflix</span></button>
-              <button type="button" class="tv-sim-tile" data-sim-idx="2"><span data-icon="spotify" data-icon-size="28"></span><span>Spotify</span></button>
-              <button type="button" class="tv-sim-tile" data-sim-idx="3"><span data-icon="smarttube" data-icon-size="28"></span><span>SmartTube</span></button>
-              <button type="button" class="tv-sim-tile" data-sim-idx="4"><span data-icon="prime" data-icon-size="28"></span><span>Prime</span></button>
-              <button type="button" class="tv-sim-tile" data-sim-idx="5"><span data-icon="macy" data-icon-size="28"></span><span>MACY TV</span></button>
+
+            <div>
+              <div class="atv11-row-label">Installed Apps &middot; Macy TV (BeyondTV4)</div>
+              <div class="atv11-rail" id="sim-grid"></div>
             </div>
+
+            <div class="atv11-playnext">
+              <div class="atv11-spot">
+                <div class="atv11-row-label" id="sim-spot-label">Play Next / Active Input</div>
+                <div id="sim-spot-title" style="font-size: clamp(0.8rem, 1.8vw, 1.25rem); font-weight: 700;">Ready on Home</div>
+                <div id="sim-spot-sub" class="mono dim" style="font-size: clamp(0.58rem, 1vw, 0.78rem);">Android 11 &middot; 1920x1080 @ 320dpi</div>
+              </div>
+              <div class="atv11-spot">
+                <div class="atv11-row-label">Hardware Recon</div>
+                <div id="sim-hw-model" class="mono" style="font-size: clamp(0.6rem, 1.1vw, 0.8rem);">TCL Smart TV Pro</div>
+                <div id="sim-hw-build" class="mono dim" style="font-size: clamp(0.55rem, 0.95vw, 0.72rem);">BeyondTV4 &middot; RP1A.200622.001</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cloned Real TV Snapshot + Interactive UI Bounds Layer -->
+          <div id="tv-clone-layer" class="tv-clone-layer hidden">
+            <img id="tv-clone-img" class="tv-clone-img" alt="Cloned real Macy TV snapshot">
+            <div id="tv-clone-boxes"></div>
           </div>
 
           <!-- Simulated App / Search Screen -->
@@ -61,6 +85,13 @@
             <div id="sim-app-icon"></div>
             <div id="sim-app-title" style="font-size: clamp(1rem, 2.5vw, 1.8rem); font-weight: 700;">YouTube</div>
             <div id="sim-app-detail" class="mono muted" style="font-size: clamp(0.7rem, 1.4vw, 0.95rem);">Ready</div>
+          </div>
+
+          <!-- Authentic Right-Side TCL Volume Rail -->
+          <div id="atv11-volbar" class="atv11-volbar hidden">
+            <span id="atv11-vol-num">30</span>
+            <div class="atv11-voltrack"><div id="atv11-vol-fill" class="atv11-volfill"></div></div>
+            <span data-icon="volume" data-icon-size="14"></span>
           </div>
 
           <!-- Live Screenshot / MJPEG Stream (Live Session) -->
@@ -85,12 +116,24 @@
           <div id="tv-hud" class="tv-hud hidden">Ready</div>
         </div>
         <div class="tv-chin">
-          <span>TCL SMART TV PRO &middot; 16:9</span>
+          <span id="tv-chin-spec">TCL SMART TV PRO &middot; BeyondTV4 &middot; ANDROID 11 &middot; 1920x1080 @ 320dpi</span>
           <span id="tv-led" class="tv-led" title="TV Power LED"></span>
           <span id="tv-mode-label">TEST SESSION</span>
         </div>
       </div>
       <div class="tv-stand"><span class="tv-foot"></span><span class="tv-foot"></span></div>
+
+      <!-- Test Session Sub-Mode Bar (Replica vs Cloned Real TV) -->
+      <div id="test-toolbar" class="toolbar-row" style="margin-top: 10px; background: var(--bg-panel); border: 1px solid var(--border-main); padding: 7px 10px;">
+        <div class="mode-switch">
+          <button type="button" id="btn-sim-replica" class="mode-btn active">Android TV 11 Replica</button>
+          <button type="button" id="btn-sim-clone" class="mode-btn">Cloned Real TV</button>
+        </div>
+        <div class="btn-row">
+          <span class="mono dim" id="clone-meta" style="font-size: 0.74rem;">Recon baseline loaded</span>
+          <button type="button" id="btn-capture-lab" class="btn btn-sm btn-primary"><span data-icon="camera" data-icon-size="13"></span>Clone Real TV Now</button>
+        </div>
+      </div>
 
       <!-- Live Session Refresh Bar -->
       <div id="live-toolbar" class="toolbar-row hidden" style="margin-top: 10px; background: var(--bg-panel); border: 1px solid var(--border-main); padding: 7px 10px;">
@@ -141,11 +184,11 @@
               <div class="deck-block" style="display: flex; flex-direction: column; gap: 8px;">
                 <div class="app-grid">
                   <button type="button" class="app-tile app-yt" data-v-app="youtube"><span data-icon="youtube" data-icon-size="16"></span><span>YouTube</span></button>
-                  <button type="button" class="app-tile app-nf" data-v-app="netflix"><span data-icon="netflix" data-icon-size="16"></span><span>Netflix</span></button>
-                  <button type="button" class="app-tile app-sp" data-v-app="spotify"><span data-icon="spotify" data-icon-size="16"></span><span>Spotify</span></button>
-                  <button type="button" class="app-tile app-st" data-v-app="smarttube"><span data-icon="smarttube" data-icon-size="16"></span><span>SmartTube</span></button>
                   <button type="button" class="app-tile app-pr" data-v-app="prime"><span data-icon="prime" data-icon-size="16"></span><span>Prime</span></button>
-                  <button type="button" class="app-tile app-mc" data-v-app="macy"><span data-icon="macy" data-icon-size="16"></span><span>MACY TV</span></button>
+                  <button type="button" class="app-tile app-sp" data-v-app="spotify"><span data-icon="spotify" data-icon-size="16"></span><span>Spotify</span></button>
+                  <button type="button" class="app-tile app-mc" data-v-app="twitch"><span data-icon="twitch" data-icon-size="16"></span><span>Twitch</span></button>
+                  <button type="button" class="app-tile app-nf" data-v-app="f1tv"><span data-icon="f1tv" data-icon-size="16"></span><span>F1 TV</span></button>
+                  <button type="button" class="app-tile app-st" data-v-app="redbull"><span data-icon="redbull" data-icon-size="16"></span><span>Red Bull</span></button>
                 </div>
                 <div class="btn-row">
                   <button type="button" class="btn btn-sm" data-v-input="hdmi1"><span data-icon="hdmi" data-icon-size="13"></span>HDMI 1</button>
@@ -158,7 +201,7 @@
                   <button type="button" id="v-type-btn" class="btn btn-sm">Type</button>
                 </form>
                 <form id="v-notify-form" class="btn-row">
-                  <input id="v-notify-title" class="input" type="text" value="MACY" placeholder="Title" style="width: 90px;">
+                  <input id="v-notify-title" class="input" type="text" value="MACY" placeholder="Title" style="width: 86px;">
                   <input id="v-notify-msg" class="input input-grow" type="text" placeholder="Send popup notification to TV...">
                   <button type="submit" class="btn btn-sm btn-primary">Popup</button>
                 </form>
@@ -191,7 +234,7 @@
               <button type="button" class="btn btn-sm" data-test-feat="kill">Kill App</button>
               <button type="button" id="btn-clear-log" class="btn btn-sm">Clear Log</button>
             </div>
-            <pre id="test-log" class="test-log">[READY] Test Session active — click any button above or "Run All Feature Tests" to see each MACY feature work safely on the virtual TCL screen.</pre>
+            <pre id="test-log" class="test-log">[READY] BeyondTV4 (Android 11, 1920x1080 @ 320dpi) replica loaded. Click "Clone Real TV Now" to snapshot live UI bounds or run the feature tour.</pre>
           </div>
         </details>
       </div>

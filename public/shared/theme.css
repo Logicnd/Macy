@@ -1149,6 +1149,158 @@ body.stealth .stealth-blur:focus {
   margin: 0;
 }
 
+/* 1:1 Android TV 11 (BeyondTV4) Home Launcher Replica */
+.atv11-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 2%;
+  border-bottom: 1px solid #252932;
+  font-size: clamp(0.64rem, 1.3vw, 0.88rem);
+}
+
+.atv11-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.atv11-tab {
+  color: #8f96a3;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.atv11-tab.active {
+  color: #f2f3f5;
+  border-bottom-color: var(--accent-amber);
+}
+
+.atv11-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.atv11-row-label {
+  font-size: clamp(0.62rem, 1.1vw, 0.8rem);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8f96a3;
+  margin-bottom: 4px;
+}
+
+.atv11-rail {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2.2%;
+}
+
+.atv11-app {
+  background-color: #1c2028;
+  border: 2px solid #2d323d;
+  border-left: 4px solid #3b82c4;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-main);
+  font-weight: 700;
+  font-size: clamp(0.58rem, 1.15vw, 0.86rem);
+  cursor: pointer;
+  padding: 4px;
+}
+
+.atv11-app.focused {
+  border-color: var(--accent-amber);
+  background-color: #272c36;
+}
+
+.atv11-playnext {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 2.4%;
+  flex: 1;
+}
+
+.atv11-spot {
+  background-color: #191d24;
+  border: 1px solid #2b303a;
+  padding: 3% 4%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.atv11-volbar {
+  position: absolute;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  background-color: #141517;
+  border: 2px solid var(--accent-amber);
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 9;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.atv11-voltrack {
+  width: 8px;
+  height: 76px;
+  background-color: #252830;
+  border: 1px solid #383a40;
+  display: flex;
+  align-items: flex-end;
+}
+
+.atv11-volfill {
+  width: 100%;
+  background-color: var(--accent-amber);
+  height: 22%;
+}
+
+.tv-clone-layer {
+  position: absolute;
+  inset: 0;
+  background-color: #090a0d;
+  z-index: 3;
+}
+
+.tv-clone-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.tv-clone-box {
+  position: absolute;
+  border: 1px solid #3b82c4;
+  background-color: transparent;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.tv-clone-box:hover,
+.tv-clone-box:focus {
+  border: 2px solid var(--accent-amber);
+}
+
 @media (max-width: 768px) {
   body {
     font-size: 15px;
