@@ -58,6 +58,7 @@ async function loadLibrary() {
               </div>
               <div class="btn-row" style="margin-top: auto;">
                 <button type="button" class="btn btn-sm btn-primary" data-cast="${escapeHtml(item.id)}" data-focusable>${icon('cast', 13)}Cast</button>
+                ${item.mediaType !== 'image' ? `<button type="button" class="btn btn-sm" data-transcode="${escapeHtml(item.id)}" data-focusable title="Force H.264/AAC live transcode">Transcode</button>` : ''}
                 <button type="button" class="btn btn-sm" data-queue="${escapeHtml(item.id)}" data-focusable>${icon('plus', 13)}Queue</button>
                 <a class="btn btn-sm" href="${escapeHtml(item.streamUrl)}" target="_blank" rel="noopener" data-focusable>Open</a>
               </div>
@@ -74,6 +75,20 @@ async function loadLibrary() {
             body: { id: btn.getAttribute('data-cast'), resume: true },
           });
           showToast(`Casting "${r.item?.title}" to TV.`);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+
+    grid.querySelectorAll('[data-transcode]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          const r = await api('/api/cast/library', {
+            method: 'POST',
+            body: { id: btn.getAttribute('data-transcode'), resume: true, transcode: true },
+          });
+          showToast(`Transcoding "${r.item?.title}" -> H.264/AAC.`);
         } catch (err) {
           showToast(err.message);
         }

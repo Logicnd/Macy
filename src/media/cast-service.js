@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { needsTranscode } from './transcode.js';
 
 function guessMimeFromUrl(url, mediaType = 'video') {
   const clean = String(url || '').split('?')[0].toLowerCase();
@@ -46,18 +47,24 @@ export class CastService extends EventEmitter {
     return `http://${this.config.publicHost}:${this.config.port}`;
   }
 
-  buildQueueEntryFromLibrary(item) {
+  buildQueueEntryFromLibrary(item, { forceTranscode = false } = {}) {
     const base = this.getLanBaseUrl();
+    const transcode = Boolean(forceTranscode) || needsTranscode(item);
+    const startSec = item.resumeSec || 0;
+    const url = transcode
+      ? `${base}/media/transcode/${item.id}${startSec > 0 ? `?start=${startSec}` : ''}`
+      : `${base}/media/stream/${item.id}`;
     return {
       source: 'library',
       id: item.id,
       title: item.title,
-      url: `${base}/media/stream/${item.id}`,
+      url,
       mediaType: item.mediaType,
-      mimeType: item.mimeType,
+      mimeType: transcode ? (item.mediaType === 'audio' ? 'audio/aac' : 'video/mp4') : item.mimeType,
+      transcoded: transcode,
       subtitleUrl: item.subtitlePath ? `${base}/media/subtitle/${item.id}?format=raw` : null,
       durationSec: item.durationSec || 0,
-      resumeSec: item.resumeSec || 0,
+      resumeSec: startSec,
     };
   }
 
@@ -106,13 +113,13 @@ export class CastService extends EventEmitter {
     }
   }
 
-  async castLibraryItem(id, { resume = true, enqueue = true } = {}) {
+  async castLibraryItem(id, { resume = true, enqueue = true, forceTranscode = false } = {}) {
     const item = this.library.getById(id);
     if (!item) {
       throw new Error(`Media item not found: ${id}`);
     }
     this.saveCurrentResume();
-    const entry = this.buildQueueEntryFromLibrary(item);
+    const entry = this.buildQueueEntryFromLibrary(item, { forceTranscode });
     const startSec = resume ? item.resumeSec || 0 : 0;
 
     if (enqueue) {

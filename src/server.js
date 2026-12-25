@@ -7,6 +7,7 @@ import { createStore } from './store.js';
 import { TvController } from './tv/controller.js';
 import { MediaLibrary, srtToVtt } from './media/library.js';
 import { CastService, streamFile } from './media/cast-service.js';
+import { streamTranscoded } from './media/transcode.js';
 import { executeCommand } from './commands/executor.js';
 import { WeatherService } from './services/weather.js';
 import { SystemStatsService } from './services/system-stats.js';
@@ -188,6 +189,14 @@ export function createMacyServer(configOverrides = {}) {
         const item = library.getById(id);
         if (!item) return sendText(res, 404, 'Media item not found');
         return streamFile(req, res, item.path, item.mimeType);
+      }
+
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/transcode/')) {
+        const id = pathname.slice('/media/transcode/'.length);
+        const item = library.getById(id);
+        if (!item) return sendText(res, 404, 'Media item not found');
+        const startSec = Math.max(0, Number(url.searchParams.get('start')) || 0);
+        return streamTranscoded(req, res, item.path, { mediaType: item.mediaType, startSec });
       }
 
       if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/subtitle/')) {
@@ -495,7 +504,10 @@ export function createMacyServer(configOverrides = {}) {
           return sendJson(
             res,
             200,
-            await cast.castLibraryItem(body.id, { resume: body.resume !== false })
+            await cast.castLibraryItem(body.id, {
+              resume: body.resume !== false,
+              forceTranscode: Boolean(body.transcode),
+            })
           );
         }
         if (method === 'POST' && pathname === '/api/cast/url') {
